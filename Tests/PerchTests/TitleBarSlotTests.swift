@@ -1,11 +1,12 @@
 import XCTest
+import Testing
 @testable import Perch
 
 final class TitleBarSlotTests: XCTestCase {
 
     /// A title bar with controls over the given ranges, in points from the right edge.
-    private func bar(_ taken: ClosedRange<CGFloat>...) -> (CGFloat) -> TitleBarSlot.Probe {
-        { x in taken.contains { $0.contains(x) } ? .taken : .free }
+    private func bar(_ taken: ClosedRange<CGFloat>...) -> (CGFloat, CGFloat) -> TitleBarSlot.Probe {
+        { x, _ in taken.contains { $0.contains(x) } ? .taken : .free }
     }
 
     func testEmptyTitleBarKeepsTheCorner() {
@@ -30,24 +31,24 @@ final class TitleBarSlotTests: XCTestCase {
         XCTAssertEqual(inset, 72)
     }
 
-    func testAToolbarFullOfButtonsFallsBackToTheCorner() {
+    func testAToolbarFullOfButtonsReturnsNoSlot() {
         XCTAssertNil(TitleBarSlot.inset(side: 22, width: 300, probe: bar(0...300)))
     }
 
-    func testAnAppThatDoesNotAnswerFallsBackToTheCorner() {
-        XCTAssertNil(TitleBarSlot.inset(side: 22, width: 800) { _ in .failed })
+    func testAnAppThatDoesNotAnswerReturnsNoSlot() {
+        XCTAssertNil(TitleBarSlot.inset(side: 22, width: 800) { _, _ in .failed })
     }
 
     func testNeverAsksTooManyTimes() {
         var asked = 0
-        _ = TitleBarSlot.inset(side: 22, width: 4000) { _ in asked += 1; return .taken }
+        _ = TitleBarSlot.inset(side: 22, width: 4000) { _, _ in asked += 1; return .taken }
         XCTAssertLessThanOrEqual(asked, TitleBarSlot.maxProbes)
     }
 
     func testEachPointIsAskedOnce() {
-        var asked: [CGFloat] = []
-        _ = TitleBarSlot.inset(side: 22, width: 800) { x in
-            asked.append(x)
+        var asked: [String] = []
+        _ = TitleBarSlot.inset(side: 22, width: 800) { x, y in
+            asked.append("\(x),\(y)")
             return (40...44).contains(x) ? .taken : .free
         }
         XCTAssertEqual(asked.count, Set(asked).count)
@@ -78,7 +79,7 @@ final class TitleBarRecheckTests: XCTestCase {
     private let size = CGSize(width: 800, height: 600)
 
     private func entry(sure: Bool, tries: Int = 1, at: TimeInterval = 100) -> Finder.Entry {
-        Finder.Entry(size: size, spot: .corner, sure: sure, tries: tries, at: at)
+        Finder.Entry(size: size, right: TitleBarSlot.margin, sure: sure, tries: tries, at: at)
     }
 
     func testANewWindowIsMeasured() {
@@ -89,14 +90,14 @@ final class TitleBarRecheckTests: XCTestCase {
         var e = entry(sure: true)
         e.see(size, at: 1000)
         XCTAssertFalse(Finder.shouldMeasure(e, now: 1000, dragging: false))
-        XCTAssertFalse(Finder.wantsRecheck(e, now: 1000))
+        XCTAssertNil(Finder.nextMeasurement(for: e, now: 1000, dragging: false))
     }
 
     func testANewSizeIsMeasuredOnceItHoldsStill() {
         var e = entry(sure: true)
         e.see(CGSize(width: 900, height: 600), at: 200)
         XCTAssertFalse(Finder.shouldMeasure(e, now: 200.05, dragging: false))
-        XCTAssertTrue(Finder.wantsRecheck(e, now: 200.05))
+        XCTAssertNotNil(Finder.nextMeasurement(for: e, now: 200.05, dragging: false))
         XCTAssertTrue(Finder.shouldMeasure(e, now: 200.25, dragging: false))
         XCTAssertFalse(Finder.shouldMeasure(e, now: 200.25, dragging: true))
     }
@@ -106,7 +107,7 @@ final class TitleBarRecheckTests: XCTestCase {
         e.see(CGSize(width: 900, height: 600), at: 200)
         e.see(size, at: 200.1)
         XCTAssertFalse(Finder.shouldMeasure(e, now: 300, dragging: false))
-        XCTAssertFalse(Finder.wantsRecheck(e, now: 300))
+        XCTAssertNil(Finder.nextMeasurement(for: e, now: 300, dragging: false))
     }
 
     func testAWindowThatNeverStopsResizingIsLeftAlone() {
@@ -117,7 +118,7 @@ final class TitleBarRecheckTests: XCTestCase {
             e.see(CGSize(width: 800 + (t * 60).truncatingRemainder(dividingBy: 50), height: 600), at: t)
             XCTAssertFalse(Finder.shouldMeasure(e, now: t, dragging: false))
         }
-        XCTAssertFalse(Finder.wantsRecheck(e, now: t), "watching should stop after a few seconds")
+        XCTAssertNil(Finder.nextMeasurement(for: e, now: t, dragging: false), "watching should stop after a few seconds")
     }
 
     func testAnAnswerThatSawNoControlIsAskedAgainAfterAWait() {
@@ -125,14 +126,14 @@ final class TitleBarRecheckTests: XCTestCase {
         let first = entry(sure: false, tries: 1, at: 100)
         XCTAssertFalse(Finder.shouldMeasure(first, now: 100.1, dragging: false))
         XCTAssertTrue(Finder.shouldMeasure(first, now: 100.35, dragging: false))
-        XCTAssertTrue(Finder.wantsRecheck(first, now: 100.1))
+        XCTAssertNotNil(Finder.nextMeasurement(for: first, now: 100.1, dragging: false))
     }
 
     func testTheWaitGrowsAndThenGivesUp() {
         XCTAssertLessThan(Finder.recheckDelay(afterTries: 1), Finder.recheckDelay(afterTries: 2))
         let last = entry(sure: false, tries: Finder.maxTries, at: 100)
         XCTAssertFalse(Finder.shouldMeasure(last, now: 10_000, dragging: false))
-        XCTAssertFalse(Finder.wantsRecheck(last, now: 100))
+        XCTAssertNil(Finder.nextMeasurement(for: last, now: 100, dragging: false))
     }
 
     func testAnAppWithItsTreeBuiltIsBelievedAtOnce() {
@@ -157,26 +158,26 @@ final class TitleBarRecheckTests: XCTestCase {
     }
 
     func testATreeStillGrowingGetsMoreTries() {
-        let growing = Finder.Entry(size: size, spot: .corner, sure: false, grew: true,
+        let growing = Finder.Entry(size: size, right: TitleBarSlot.margin, sure: false, grew: true,
                                    tries: Finder.maxTries, at: 100)
         XCTAssertTrue(Finder.shouldMeasure(growing, now: 110, dragging: false))
-        let done = Finder.Entry(size: size, spot: .corner, sure: false, grew: true,
+        let done = Finder.Entry(size: size, right: TitleBarSlot.margin, sure: false, grew: true,
                                 tries: Finder.maxTriesWhileGrowing, at: 100)
         XCTAssertFalse(Finder.shouldMeasure(done, now: 10_000, dragging: false))
-        XCTAssertFalse(Finder.wantsRecheck(done, now: 100))
+        XCTAssertNil(Finder.nextMeasurement(for: done, now: 100, dragging: false))
     }
 
     func testControlsFromEveryAnswerAreKeptClearOf() {
         // The scan, given what earlier answers found, skips past all of it.
         let known: Set<Int> = [20, 40, 56, 76]
-        let inset = TitleBarSlot.inset(side: 22, width: 1327) { known.contains(Int($0)) ? .taken : .free }
+        let inset = TitleBarSlot.inset(side: 22, width: 1327) { x, _ in known.contains(Int(x)) ? .taken : .free }
         XCTAssertEqual(inset, 80)
     }
 
     /// Model check: drive the policy with random sizes, timings and answers,
     /// as the controller would, and bound how often an app is asked.
     func testRandomScheduleNeverAsksOftenOrForever() {
-        var rng = SystemRandomNumberGenerator()
+        var rng = SeededGenerator(seed: 406)
         for _ in 0..<300 {
             var e: Finder.Entry?
             var t: TimeInterval = 0
@@ -195,16 +196,41 @@ final class TitleBarRecheckTests: XCTestCase {
                     let tries = e.map { $0.size == lastSize ? $0.tries + 1 : 1 } ?? 1
                     let sure = Int.random(in: 0..<3, using: &rng) == 0
                     let grew = Bool.random(using: &rng)
-                    e = Finder.Entry(size: lastSize, spot: .corner, sure: sure, grew: grew, tries: tries, at: t)
+                    e = Finder.Entry(size: lastSize, right: TitleBarSlot.margin, sure: sure, grew: grew, tries: tries, at: t)
                     measures.append(t)
                     XCTAssertLessThanOrEqual(tries, Finder.maxTriesWhileGrowing)
                 }
-                if let e, Finder.wantsRecheck(e, now: t) { recheckUntil = t + 0.5 }
+                if let e, Finder.nextMeasurement(for: e, now: t, dragging: false) != nil { recheckUntil = t + 0.5 }
             }
             // Never two measurements closer than the settle time or first recheck delay.
             for (a, b) in zip(measures, measures.dropFirst()) {
                 XCTAssertGreaterThanOrEqual(b - a, min(Finder.settle, Finder.recheckDelay(afterTries: 1)) - 1e-9)
             }
         }
+    }
+}
+
+@Suite struct CachedToolbarPlacementTests {
+    @Test func crowdedToolbarStaysClearUntilResize() {
+        var entry = TitleBarSlotFinder.Entry(size: CGSize(width: 920, height: 600),
+                                             right: nil, top: 15, sure: true, tries: 1, at: 10)
+        #expect(entry.spot(offset: nil, width: 920, side: 22) == nil)
+        #expect(TitleBarSlotFinder.nextMeasurement(for: entry, now: 60, dragging: false) == nil)
+        entry.see(CGSize(width: 1000, height: 600), at: 60)
+        #expect(TitleBarSlotFinder.nextMeasurement(for: entry, now: 60, dragging: true) == nil)
+        #expect(TitleBarSlotFinder.nextMeasurement(for: entry, now: 60, dragging: false)
+                == 60 + TitleBarSlotFinder.settle)
+    }
+
+    @Test func discordShipsWithItsFixedDistance() {
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let distance = BadgeOffsets.all(in: defaults)["com.hnc.Discord"]
+        #expect(distance == 90)
+        let entry = TitleBarSlotFinder.Entry(size: CGSize(width: 900, height: 600),
+                                             right: nil, top: 5, sure: true, probed: false, tries: 1, at: 10)
+        #expect(entry.spot(offset: distance.map { CGFloat($0) }, width: 900, side: 22) == BadgeSpot(right: 90, top: 5))
+        #expect(TitleBarSlotFinder.nextMeasurement(for: entry, now: 60, dragging: false) == nil)
     }
 }

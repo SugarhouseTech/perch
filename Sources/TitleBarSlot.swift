@@ -7,7 +7,7 @@ import ApplicationServices
 /// The badge belongs in the top-right corner, but plenty of apps keep a
 /// button there: Safari's tab overview, Chrome's tab search, Finder's search
 /// field. So before placing it, ask the app what lies under each spot along the
-/// title bar, working leftwards from the corner, and take the first spot clear
+/// title bar, starting at the right and then trying the left, and take a spot clear
 /// of anything clickable.
 nonisolated enum TitleBarSlot {
 
@@ -17,6 +17,8 @@ nonisolated enum TitleBarSlot {
         case free
         /// A button, field, tab or other control.
         case taken
+        /// A hit that could not be classified as safe background.
+        case unknown
         /// The app did not answer. Stop asking it.
         case failed
     }
@@ -25,49 +27,83 @@ nonisolated enum TitleBarSlot {
     static let margin: CGFloat = 8
     /// Spacing between the points asked about.
     static let step: CGFloat = 4
-    /// Never ask more than this many points about one window.
+    /// Keep badges clear of the traffic-light buttons at the left edge.
+    static let leftExclusion: CGFloat = 72
+    /// Never ask more than this many points about one window, across all rows.
     static let maxProbes = 64
 
-    /// The distance from the window's right edge to the badge's right edge, or
-    /// nil if no clear spot was found and the badge should take the corner as
-    /// before.
-    ///
-    /// - Parameters:
-    ///   - side: the badge's width.
-    ///   - width: the window's width. The badge stays in its right half.
-    ///   - probe: what lies under the point this far from the window's right edge.
-    static func inset(side: CGFloat, width: CGFloat, probe: (CGFloat) -> Probe) -> CGFloat? {
-        // A spot is clear when every point across the badge's width is.
-        let span = Int((side / step).rounded(.down))
-        let limit = min(width / 2, 400)
-        var memo: [Int: Probe] = [:]
-        var asked = 0
+    private struct Sample: Hashable {
+        let x: CGFloat
+        let y: CGFloat
+    }
 
-        func result(_ k: Int) -> Probe {
-            if let known = memo[k] { return known }
-            guard asked < maxProbes else { return .failed }
-            asked += 1
-            let p = probe(margin + CGFloat(k) * step)
-            memo[k] = p
-            return p
+    /// Distances are measured from the right edge. Prefer its first clear slot,
+    /// then work inward from the traffic lights. A nil result leaves the toolbar clear.
+    static func inset(side: CGFloat, width: CGFloat,
+                      probe: (CGFloat, CGFloat) -> Probe) -> CGFloat? {
+        guard side > 0, width >= leftExclusion + side + margin else { return nil }
+        let last = Int(((width - leftExclusion - side - margin) / step).rounded(.down))
+        let rightLimit = min(width / 2, 400)
+        let rightEnd = min(last, Int(((rightLimit - side - margin) / step).rounded(.down)))
+
+        // Check the middle line at four-point intervals and both ends of
+        // the upper and lower edges to catch controls off the middle line.
+        let across = Array(stride(from: CGFloat.zero, to: side, by: step)) + [side]
+        let corners = [-side / 2, side / 2].flatMap { y in
+            [Sample(x: 0, y: y), Sample(x: side, y: y)]
         }
+        var memo: [Sample: Probe] = [:]
+        var appFailed = false
+        var firstUnsearched = 0
 
-        var start = 0
-        scan: while margin + CGFloat(start) * step + side <= limit {
-            // Check the far side first: when it is taken, the scan can skip
-            // straight past it.
-            for k in stride(from: start + span, through: start, by: -1) {
-                switch result(k) {
-                case .failed: return nil
-                case .taken:
-                    start = k + 1
-                    continue scan
-                case .free: break
+        func scan(from start: Int, through end: Int, fromRight: Bool, limit: Int) -> CGFloat? {
+            let row = fromRight ? Array(across.reversed()) : across
+            let footprint = row.map { Sample(x: $0, y: 0) } + corners
+            var index = start
+            var unknown = 0
+            candidates: while fromRight ? index <= end : index >= end {
+                let inset = margin + CGFloat(index) * step
+                for offset in footprint {
+                    let point = Sample(x: inset + offset.x, y: offset.y)
+                    let answer: Probe
+                    if let known = memo[point] {
+                        answer = known
+                    } else {
+                        guard memo.count < limit else { return nil }
+                        answer = probe(point.x, point.y)
+                        memo[point] = answer
+                    }
+                    switch answer {
+                    case .free:
+                        continue
+                    case .failed:
+                        appFailed = true
+                        return nil
+                    case .unknown:
+                        unknown += 1
+                        if unknown >= 2 { return nil }
+                    case .taken:
+                        break
+                    }
+                    // Every candidate still covering this point also fails.
+                    if fromRight {
+                        index = Int(((point.x - margin) / step).rounded(.down)) + 1
+                        firstUnsearched = index
+                    } else {
+                        index = Int(((point.x - side - margin) / step).rounded(.up)) - 1
+                    }
+                    continue candidates
                 }
+                return inset
             }
-            return margin + CGFloat(start) * step
+            return nil
         }
-        return nil
+
+        if let right = scan(from: 0, through: rightEnd, fromRight: true, limit: maxProbes / 2) {
+            return right
+        }
+        guard !appFailed else { return nil }
+        return scan(from: last, through: firstUnsearched, fromRight: false, limit: maxProbes)
     }
 }
 
@@ -94,7 +130,8 @@ final class TitleBarSlotFinder {
     nonisolated struct Entry {
         /// The size measured, and the answer for it.
         let size: CGSize
-        let spot: BadgeSpot
+        let right: CGFloat?
+        let top: CGFloat
         /// The app named a control the first time it was asked at this size
         /// and answered every question: the spot is final.
         let sure: Bool
@@ -122,10 +159,11 @@ final class TitleBarSlotFinder {
         /// When the window first left the measured size, if it has.
         var driftSince: TimeInterval?
 
-        init(size: CGSize, spot: BadgeSpot, sure: Bool, known: Set<Int> = [], grew: Bool = false,
+        init(size: CGSize, right: CGFloat?, top: CGFloat = BadgeSpot.corner.top, sure: Bool, known: Set<Int> = [], grew: Bool = false,
              probed: Bool = true, topFound: Bool = true, tries: Int, at now: TimeInterval) {
             self.size = size
-            self.spot = spot
+            self.right = right
+            self.top = top
             self.sure = sure
             self.known = known
             self.grew = grew
@@ -136,6 +174,16 @@ final class TitleBarSlotFinder {
             usedAt = now
             seenSize = size
             seenSince = now
+        }
+
+        /// A failed search leaves the toolbar clear. A fixed distance still applies
+        /// immediately, including when a previous automatic search found no room.
+        func spot(offset: CGFloat?, width: CGFloat, side: CGFloat) -> BadgeSpot? {
+            if let offset {
+                return BadgeSpot(right: BadgeOffsets.clamped(offset, width: width, side: side), top: top)
+            }
+            guard probed, let right, right + side <= width - TitleBarSlot.leftExclusion else { return nil }
+            return BadgeSpot(right: right, top: top)
         }
 
         /// Note the window's current size.
@@ -171,7 +219,11 @@ final class TitleBarSlotFinder {
     /// The most time one measurement may spend asking an app, on the main thread.
     nonisolated static let budget: TimeInterval = 0.25
 
-    private var cache: [UInt32: Entry] = [:]
+    private struct WindowKey: Hashable {
+        let pid: pid_t
+        let id: UInt32
+    }
+    private var cache: [WindowKey: Entry] = [:]
 
     /// Distances set per app in Settings, by bundle identifier: see
     /// `BadgeOffsets`. An app with one is never searched.
@@ -189,22 +241,18 @@ final class TitleBarSlotFinder {
     }
 
     /// Forget an app that quit, whose process number may be reused.
-    func forget(pid: pid_t) { bundleIDs[pid] = nil }
+    func forget(pid: pid_t) {
+        bundleIDs[pid] = nil
+        cache = cache.filter { $0.key.pid != pid }
+    }
 
     private func offset(for pid: pid_t) -> CGFloat? {
         guard !offsets.isEmpty else { return nil }
         return offsets[bundleID(of: pid)].map { CGFloat($0) }
     }
 
-    /// The spot found, or measured height and the app's own distance.
-    private func applying(_ offset: CGFloat?, to spot: BadgeSpot, width: CGFloat, side: CGFloat) -> BadgeSpot {
-        guard let offset else { return spot }
-        return BadgeSpot(right: BadgeOffsets.clamped(offset, width: width, side: side), top: spot.top)
-    }
-
-    /// Set while placing badges when a window's answer is not settled yet, so
-    /// the caller keeps checking for a moment longer.
-    private(set) var recheckWanted = false
+    /// Earliest outstanding measurement among the windows visible this pass.
+    private(set) var nextRecheckAt: TimeInterval?
 
     /// Roles a click is meant for. Covering one of these takes its clicks.
     private static let controls: Set<String> = [
@@ -217,8 +265,16 @@ final class TitleBarSlotFinder {
     /// Roles that end the walk up from a hit: past these, everything is the
     /// window's own surface.
     private static let surfaces: Set<String> = [
-        kAXWindowRole, kAXToolbarRole, kAXApplicationRole, kAXSheetRole, kAXDrawerRole,
+        kAXWindowRole, kAXToolbarRole, kAXSheetRole, kAXDrawerRole,
     ]
+
+    /// Set an AX timeout no longer than the remaining measurement budget.
+    private static func setTimeout(_ element: AXUIElement, before deadline: TimeInterval) -> Bool {
+        let remaining = deadline - ProcessInfo.processInfo.systemUptime
+        guard remaining > 0 else { return false }
+        AXUIElementSetMessagingTimeout(element, Float(min(0.1, remaining)))
+        return true
+    }
 
     /// Wait this long after a provisional answer before asking again.
     nonisolated static func recheckDelay(afterTries tries: Int) -> TimeInterval {
@@ -262,48 +318,56 @@ final class TitleBarSlotFinder {
 
     /// Whether the answer will change by itself soon, so it is worth checking
     /// again shortly even if nothing else happens.
-    nonisolated static func wantsRecheck(_ entry: Entry, now: TimeInterval) -> Bool {
-        if let drift = entry.driftSince { return now - drift < driftWatch }
-        return !entry.sure && entry.tries < triesAllowed(entry)
+    nonisolated static func nextMeasurement(for entry: Entry, now: TimeInterval, dragging: Bool) -> TimeInterval? {
+        guard !dragging else { return nil }
+        if let drift = entry.driftSince {
+            guard now - drift < driftWatch else { return nil }
+            return entry.seenSince + settle
+        }
+        guard !entry.sure, entry.tries < triesAllowed(entry) else { return nil }
+        return entry.measuredAt + recheckDelay(afterTries: entry.tries)
     }
 
-    /// Clear `recheckWanted` before placing a round of badges.
-    func beginPass() { recheckWanted = false }
+    func beginPass() { nextRecheckAt = nil }
 
     /// Where on the window to place the badge.
-    func spot(pid: pid_t, windowID: UInt32, frame: NSRect, side: CGFloat) -> BadgeSpot {
+    func spot(pid: pid_t, windowID: UInt32, frame: NSRect, side: CGFloat) -> BadgeSpot? {
         let now = ProcessInfo.processInfo.systemUptime
         let offset = offset(for: pid)
-        var old = cache[windowID]
+        let key = WindowKey(pid: pid, id: windowID)
+        let dragging = NSEvent.pressedMouseButtons != 0
+        var old = cache[key]
         // A distance set or removed since: the height still holds, but the
         // search is to be done, or no longer needed. No tries yet, so the
         // next answer counts as a first one.
         if let o = old, o.probed != (offset == nil) {
-            old = Entry(size: o.size, spot: o.spot, sure: false, probed: offset == nil,
+            old = Entry(size: o.size, right: nil, top: o.top, sure: false, probed: offset == nil,
                         topFound: o.topFound, tries: 0, at: 0)
         }
         old?.see(frame.size, at: now)
         var entry: Entry
-        if Self.shouldMeasure(old, now: now, dragging: NSEvent.pressedMouseButtons != 0) {
-            let sameSize = old?.size == frame.size
-            let earlier = sameSize && old!.tries > 0 ? old : nil
+        if Self.shouldMeasure(old, now: now, dragging: dragging) {
+            let previous = old.flatMap { $0.size == frame.size ? $0 : nil }
+            let earlier = previous.flatMap { $0.tries > 0 ? $0 : nil }
             let tries = (earlier?.tries ?? 0) + 1
-            let knownTop = sameSize && old!.topFound ? old!.spot.top : nil
-            let (spot, found, failed, topFound) = measure(pid: pid, windowID: windowID, frame: frame, side: side,
-                                                          known: earlier?.known ?? [], top: knownTop,
-                                                          probing: offset == nil, attempt: tries)
+            let knownTop = previous.flatMap { $0.topFound ? $0.top : nil }
+            let (right, top, found, failed, topFound, toolbarGap) = measure(
+                pid: pid, windowID: windowID, frame: frame, side: side,
+                known: earlier?.known ?? [], top: knownTop, probing: offset == nil, attempt: tries)
+            let finished = ProcessInfo.processInfo.systemUptime
             if offset == nil {
                 let merged = Self.merge(found: found, failed: failed, earlier: earlier?.known)
-                entry = Entry(size: frame.size, spot: spot, sure: merged.sure, known: merged.known,
-                              grew: merged.grew, topFound: topFound, tries: tries, at: now)
+                let settled = merged.sure || (earlier == nil && toolbarGap)
+                entry = Entry(size: frame.size, right: right, top: top, sure: settled, known: merged.known,
+                              grew: merged.grew, topFound: topFound, tries: tries, at: finished)
                 let id = bundleID(of: pid)
-                if !merged.known.isEmpty, !id.isEmpty {
-                    BadgeOffsets.lastAutomatic[id] = Double(spot.right)
+                if let right, !merged.known.isEmpty, !id.isEmpty {
+                    BadgeOffsets.lastAutomatic[id] = Double(right)
                 }
             } else {
                 // Only the height to find: done once it is found.
-                entry = Entry(size: frame.size, spot: spot, sure: topFound, probed: false,
-                              topFound: topFound, tries: tries, at: now)
+                entry = Entry(size: frame.size, right: nil, top: top, sure: topFound, probed: false,
+                              topFound: topFound, tries: tries, at: finished)
             }
             if old == nil, cache.count >= Self.capacity,
                let oldest = cache.min(by: { $0.value.usedAt < $1.value.usedAt })?.key {
@@ -312,18 +376,21 @@ final class TitleBarSlotFinder {
         } else {
             entry = old!
         }
-        cache[windowID] = entry
-        if Self.wantsRecheck(entry, now: now) { recheckWanted = true }
-        return applying(offset, to: entry.spot, width: frame.width, side: side)
+        cache[key] = entry
+        if let due = Self.nextMeasurement(for: entry, now: now, dragging: dragging) {
+            nextRecheckAt = min(nextRecheckAt ?? due, due)
+        }
+        return entry.spot(offset: offset, width: frame.width, side: side)
     }
 
     /// The last answer for a window, without asking again.
     /// Counts as a use, so a pin showing its floating copy for hours keeps
     /// its answer while other windows come and go.
-    func knownSpot(pid: pid_t, windowID: UInt32, side: CGFloat) -> (size: CGSize, spot: BadgeSpot)? {
-        guard let entry = cache[windowID] else { return nil }
-        cache[windowID]?.usedAt = ProcessInfo.processInfo.systemUptime
-        return (entry.size, applying(offset(for: pid), to: entry.spot, width: entry.size.width, side: side))
+    func knownSpot(pid: pid_t, windowID: UInt32, side: CGFloat) -> (size: CGSize, spot: BadgeSpot?)? {
+        let key = WindowKey(pid: pid, id: windowID)
+        guard let entry = cache[key] else { return nil }
+        cache[key]?.usedAt = ProcessInfo.processInfo.systemUptime
+        return (entry.size, entry.spot(offset: offset(for: pid), width: entry.size.width, side: side))
     }
 
     /// Ask the app where the badge can go, keeping clear of `known` points
@@ -337,11 +404,9 @@ final class TitleBarSlotFinder {
     ///     distance of its own.
     private func measure(pid: pid_t, windowID: UInt32, frame: NSRect, side: CGFloat,
                          known: Set<Int>, top knownTop: CGFloat?, probing: Bool,
-                         attempt: Int) -> (BadgeSpot, found: Set<Int>, failed: Bool, topFound: Bool) {
-        guard let primary = NSScreen.screens.first else { return (.corner, [], true, false) }
+                         attempt: Int) -> (right: CGFloat?, top: CGFloat, found: Set<Int>, failed: Bool, topFound: Bool, toolbarGap: Bool) {
+        guard let primary = NSScreen.screens.first else { return (nil, BadgeSpot.corner.top, [], true, false, false) }
         let app = AXUIElementCreateApplication(pid)
-        // On the main thread: never wait long on a slow app.
-        AXUIElementSetMessagingTimeout(app, 0.1)
         // Accessibility positions are top-left based, from the primary screen.
         let windowTop = primary.frame.height - frame.maxY
 
@@ -352,16 +417,14 @@ final class TitleBarSlotFinder {
         var topFound = knownTop != nil
         let deadline = ProcessInfo.processInfo.systemUptime + Self.budget
         if knownTop == nil,
-           let window = WindowLevelManager.axWindow(pid: pid, windowID: windowID, timeout: 0.1),
-           let mid = Self.closeButtonMidY(of: window) {
+           let mid = Self.closeButtonMidY(windowID: windowID, app: app, deadline: deadline) {
             top = BadgeSpot.top(centredOn: mid - windowTop, side: side)
             topFound = true
         }
         guard probing else {
             wplog("titlebar slot wid=\(windowID) pid=\(pid) try=\(attempt) top=\(Int(top)) found=\(topFound) distance set for the app")
-            return (BadgeSpot(right: TitleBarSlot.margin, top: top), [], false, topFound)
+            return (nil, top, [], false, topFound, false)
         }
-        let y = Float(windowTop + top + side / 2)
         var log: [String] = []
         var failed = false
         var found: Set<Int> = []
@@ -371,52 +434,78 @@ final class TitleBarSlotFinder {
         // the rest of this measurement rather than asked again.
         var classified: [AXUIElement: (TitleBarSlot.Probe, String)] = [:]
 
-        let inset = TitleBarSlot.inset(side: side, width: frame.width) { fromRight in
-            // A slow app is not allowed to hold up the main thread: an answer
-            // that ran out of time counts as none, and is asked again later.
-            guard ProcessInfo.processInfo.systemUptime < deadline else {
-                log.append("\(Int(fromRight)):budget")
+        let inset = TitleBarSlot.inset(side: side, width: frame.width) { fromRight, verticalDelta in
+            // Previous answers are deliberately conservative across rows: a
+            // point once identified as occupied stays occupied for this size.
+            let distance = Int(fromRight)
+            if known.contains(distance) { return .taken }
+            let x = Float(frame.maxX - fromRight)
+            let sampleY = Float(windowTop + top + side / 2 + verticalDelta)
+            var hit: AXUIElement?
+            guard Self.setTimeout(app, before: deadline) else {
+                log.append("\(distance):budget")
                 failed = true
                 return .failed
             }
-            let x = Float(frame.maxX - fromRight)
-            var hit: AXUIElement?
-            let err = AXUIElementCopyElementAtPosition(app, x, y, &hit)
+            let err = AXUIElementCopyElementAtPosition(app, x, sampleY, &hit)
             switch err {
             case .success:
-                guard let hit else { return .free }
-                let (probe, role) = Self.classify(hit, memo: &classified)
-                if probe == .taken {
-                    log.append("\(Int(fromRight)):\(role)")
-                    found.insert(Int(fromRight))
-                    return .taken
+                guard let hit else {
+                    log.append("\(distance):nil")
+                    failed = true
+                    return .unknown
                 }
-                seen.insert(role)
-                return known.contains(Int(fromRight)) ? .taken : probe
-            case .noValue, .attributeUnsupported:
-                return known.contains(Int(fromRight)) ? .taken : .free
+                let (probe, role) = Self.classify(hit, deadline: deadline, memo: &classified)
+                switch probe {
+                case .free:
+                    seen.insert(role)
+                case .taken:
+                    found.insert(distance)
+                    log.append("\(distance):\(role)")
+                case .unknown, .failed:
+                    failed = true
+                    log.append("\(distance):\(role)")
+                }
+                return probe
+            case .noValue:
+                failed = true
+                log.append("\(distance):no-value")
+                return .unknown
             default:
-                log.append("\(Int(fromRight)):err\(err.rawValue)")
+                log.append("\(distance):err\(err.rawValue)")
                 failed = true
                 return .failed
             }
         }
-        wplog("titlebar slot wid=\(windowID) pid=\(pid) try=\(attempt) width=\(Int(frame.width)) top=\(Int(top)) inset=\(inset.map { "\(Int($0))" } ?? "default") failed=\(failed) known=\(known.sorted()) taken=[\(log.joined(separator: " "))] free=[\(seen.sorted().joined(separator: " "))]")
-        return (BadgeSpot(right: inset ?? TitleBarSlot.margin, top: top), found, failed, topFound)
+        wplog("titlebar slot wid=\(windowID) pid=\(pid) try=\(attempt) width=\(Int(frame.width)) top=\(Int(top)) inset=\(inset.map { "\(Int($0))" } ?? "none") failed=\(failed) known=\(known.sorted()) taken=[\(log.joined(separator: " "))] free=[\(seen.sorted().joined(separator: " "))]")
+        let toolbarGap = inset != nil && !failed && seen == [kAXToolbarRole]
+        return (inset, top, found, failed, topFound, toolbarGap)
     }
 
     /// The vertical middle of a window's close button, in screen coordinates.
-    private static func closeButtonMidY(of window: AXUIElement) -> CGFloat? {
-        var ref: AnyObject?
-        guard AXUIElementCopyAttributeValue(window, kAXCloseButtonAttribute as CFString, &ref) == .success,
-              let button = WindowLevelManager.element(from: ref) else { return nil }
-        AXUIElementSetMessagingTimeout(button, 0.1)
-        var pos: AnyObject?, size: AnyObject?
-        guard AXUIElementCopyAttributeValue(button, kAXPositionAttribute as CFString, &pos) == .success,
-              AXUIElementCopyAttributeValue(button, kAXSizeAttribute as CFString, &size) == .success,
-              let p = WindowLevelManager.point(from: pos), let s = WindowLevelManager.size(from: size),
-              s.height > 0 else { return nil }
-        return p.y + s.height / 2
+    private static func closeButtonMidY(windowID: UInt32, app: AXUIElement, deadline: TimeInterval) -> CGFloat? {
+        // Only the height depends on the close button. A busy app or a long
+        // window list must still leave Perch responsive.
+        var list: CFArray?
+        guard setTimeout(app, before: deadline),
+              AXUIElementCopyAttributeValues(app, kAXWindowsAttribute as CFString, 0, capacity, &list) == .success,
+              let windows = list as? [AXUIElement] else { return nil }
+        for window in windows {
+            guard setTimeout(window, before: deadline) else { return nil }
+            guard WindowLevelManager.windowID(of: window) == windowID else { continue }
+            var ref: AnyObject?, pos: AnyObject?, size: AnyObject?
+            guard setTimeout(window, before: deadline),
+                  AXUIElementCopyAttributeValue(window, kAXCloseButtonAttribute as CFString, &ref) == .success,
+                  let button = WindowLevelManager.element(from: ref),
+                  setTimeout(button, before: deadline),
+                  AXUIElementCopyAttributeValue(button, kAXPositionAttribute as CFString, &pos) == .success,
+                  setTimeout(button, before: deadline),
+                  AXUIElementCopyAttributeValue(button, kAXSizeAttribute as CFString, &size) == .success,
+                  let p = WindowLevelManager.point(from: pos), let s = WindowLevelManager.size(from: size),
+                  s.height > 0 else { return nil }
+            return p.y + s.height / 2
+        }
+        return nil
     }
 
     /// Whether a hit element is a control, looking up through its parents, as
@@ -424,13 +513,17 @@ final class TitleBarSlotFinder {
     ///
     /// Every element passed on the way is recorded in `memo` with the answer,
     /// and an element already there ends the walk.
-    private static func classify(_ element: AXUIElement,
+    private static func classify(_ element: AXUIElement, deadline: TimeInterval,
                                  memo: inout [AXUIElement: (TitleBarSlot.Probe, String)]) -> (TitleBarSlot.Probe, String) {
         var current: AXUIElement? = element
         var passed: [AXUIElement] = []
-        var answer: (TitleBarSlot.Probe, String) = (.free, "")
+        var answer: (TitleBarSlot.Probe, String) = (.unknown, "unknown")
         walk: for _ in 0..<5 {
             guard let el = current else { break }
+            guard ProcessInfo.processInfo.systemUptime < deadline else {
+                answer = (.failed, "budget")
+                break
+            }
             if let known = memo[el] {
                 answer = known
                 break
@@ -438,22 +531,62 @@ final class TitleBarSlotFinder {
             passed.append(el)
             // Elements an app hands back carry the default wait of several
             // seconds, not the app's.
-            AXUIElementSetMessagingTimeout(el, 0.1)
-            guard let role = string(el, kAXRoleAttribute) else { break }
+            guard setTimeout(el, before: deadline) else {
+                answer = (.failed, "budget")
+                break
+            }
+            var roleRef: AnyObject?
+            let roleError = AXUIElementCopyAttributeValue(el, kAXRoleAttribute as CFString, &roleRef)
+            guard roleError == .success, let role = roleRef as? String else {
+                if ProcessInfo.processInfo.systemUptime >= deadline {
+                    answer = (.failed, "budget")
+                } else if roleError == .attributeUnsupported || roleError == .noValue {
+                    answer = (.unknown, "unknown-role")
+                } else {
+                    answer = (.failed, "role-err\(roleError.rawValue)")
+                }
+                break
+            }
             if controls.contains(role) { answer = (.taken, role); break walk }
-            if surfaces.contains(role) { answer = (.free, role); break walk }
+            if surfaces.contains(role) {
+                answer = (.free, role)
+                break walk
+            }
+            // Custom controls can expose only a press action, even on an image.
+            guard setTimeout(el, before: deadline) else {
+                answer = (.failed, "budget")
+                break
+            }
+            var actions: CFArray?
+            let actionError = AXUIElementCopyActionNames(el, &actions)
+            if actionError == .success, let names = actions as? [String], names.contains(kAXPressAction) {
+                answer = (.taken, "\(role)+AXPress")
+                break walk
+            }
+            if actionError != .success && actionError != .attributeUnsupported && actionError != .noValue {
+                answer = ProcessInfo.processInfo.systemUptime >= deadline
+                    ? (.failed, "budget") : (.failed, "\(role)-actions")
+                break walk
+            }
+            if role == "AXWebArea" {
+                answer = (.unknown, "AXWebArea")
+                break walk
+            }
             var parent: AnyObject?
-            guard AXUIElementCopyAttributeValue(el, kAXParentAttribute as CFString, &parent) == .success else { break }
+            guard setTimeout(el, before: deadline) else {
+                answer = (.failed, "budget")
+                break
+            }
+            let parentError = AXUIElementCopyAttributeValue(el, kAXParentAttribute as CFString, &parent)
+            guard parentError == .success else {
+                answer = parentError == .attributeUnsupported || parentError == .noValue
+                    ? (.unknown, "\(role)-parent") : (.failed, "\(role)-parent")
+                break
+            }
             current = WindowLevelManager.element(from: parent)
         }
         for el in passed { memo[el] = answer }
         return answer
-    }
-
-    private static func string(_ el: AXUIElement, _ attribute: String) -> String? {
-        var ref: AnyObject?
-        guard AXUIElementCopyAttributeValue(el, attribute as CFString, &ref) == .success else { return nil }
-        return ref as? String
     }
 }
 

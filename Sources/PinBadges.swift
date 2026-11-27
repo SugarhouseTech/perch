@@ -55,6 +55,9 @@ final class PinBadgeController {
     /// Runs ten times a second, only for a moment after something changed and
     /// while a mouse button is held.
     private var followTimer: Timer?
+    /// One quiet wake-up for the next title-bar retry.
+    private var slotRetryTimer: Timer?
+    private var slotRetrySchedule = SlotRetrySchedule()
     /// When to refresh, follow and stop: see `BadgeSchedule`.
     private var schedule = BadgeSchedule()
     /// Runs twice a second, only while something is pinned: a showing pin
@@ -79,8 +82,7 @@ final class PinBadgeController {
         self.toggle = toggle
 
         let workspace = NSWorkspace.shared.notificationCenter
-        for name in [NSWorkspace.didActivateApplicationNotification,
-                     NSWorkspace.activeSpaceDidChangeNotification,
+        for name in [NSWorkspace.activeSpaceDidChangeNotification,
                      NSWorkspace.didHideApplicationNotification,
                      NSWorkspace.didUnhideApplicationNotification,
                      NSWorkspace.didTerminateApplicationNotification] {
@@ -122,6 +124,7 @@ final class PinBadgeController {
         schedule = BadgeSchedule()
         followTimer?.invalidate()
         followTimer = nil
+        scheduleSlotRetry(at: nil)
         pinnedTimer?.invalidate()
         pinnedTimer = nil
         stopObservingApp()
@@ -199,6 +202,30 @@ final class PinBadgeController {
         update()
     }
 
+    private func scheduleSlotRetry(at deadline: TimeInterval?) {
+        let requestedDeadline = isPaused ? nil : deadline
+        guard let deadline = requestedDeadline else {
+            _ = slotRetrySchedule.set(nil)
+            slotRetryTimer?.invalidate()
+            slotRetryTimer = nil
+            return
+        }
+        guard slotRetrySchedule.set(deadline) || slotRetryTimer == nil else { return }
+        slotRetryTimer?.invalidate()
+        let delay = max(0.001, deadline - now)
+        let timer = Timer.onMainUnscheduled(every: delay, repeats: false) { [weak self] in
+            guard let self, !self.isPaused,
+                  self.slotRetrySchedule.consume(deadline) else { return }
+            self.slotRetryTimer = nil
+            self.update(restack: false)
+        }
+        // Set the absolute fire date explicitly; this timer is only added to
+        // the run loop after its deadline is known.
+        timer.fireDate = Date(timeIntervalSinceNow: delay)
+        RunLoop.main.add(timer, forMode: .common)
+        slotRetryTimer = timer
+    }
+
     /// - Parameter restack: put each badge back above its window even if
     ///   nothing about it changed. Done after anything that may have raised a
     ///   window over it; the steady timer for pins only moves badges.
@@ -208,9 +235,7 @@ final class PinBadgeController {
         updateFocusedBadge()
         // A window's app may not have described its title bar yet: keep
         // checking until it has, or the finder gives up on it.
-        if slots.recheckWanted {
-            if schedule.recheckWanted(now: now) { startFollowingTimer() }
-        }
+        scheduleSlotRetry(at: slots.nextRecheckAt)
     }
 
     private func readFocusedWindow() {
@@ -314,14 +339,15 @@ final class PinBadgeController {
                 // A pin cropped down to a sliver would be mostly badge, and the
                 // badge would take the clicks meant to move it or clear its
                 // crop. Such a pin is unpinned from the menu instead.
-                if overlay.frame.width >= BadgePanel.side * 3, overlay.frame.height >= BadgePanel.side * 2 {
-                    badge.show(on: overlay.frame, at: overlaySpot(pw.windowID, overlay),
+                if overlay.frame.width >= BadgePanel.side * 3, overlay.frame.height >= BadgePanel.side * 2,
+                   let spot = overlaySpot(pw.windowID, overlay) {
+                    badge.show(on: overlay.frame, at: spot,
                                level: overlay.level, above: overlay.windowNumber, restack: restack)
                 } else {
                     badge.orderOut(nil)
                 }
-            } else if let frame = Self.onScreenFrame(of: pw.windowID) {
-                let spot = slots.spot(pid: pw.ownerPID, windowID: pw.windowID, frame: frame, side: BadgePanel.side)
+            } else if let frame = Self.onScreenFrame(of: pw.windowID),
+                      let spot = slots.spot(pid: pw.ownerPID, windowID: pw.windowID, frame: frame, side: BadgePanel.side) {
                 badge.show(on: frame, at: spot, level: .normal, above: Int(pw.windowID), restack: restack)
             } else {
                 badge.orderOut(nil)
@@ -350,7 +376,10 @@ final class PinBadgeController {
             let full = WindowDetector.getFrontmostForeignWindow()
             self?.toggle(full?.windowID == fw.windowID ? full! : fw)
         }
-        let spot = slots.spot(pid: fw.ownerPID, windowID: fw.windowID, frame: frame, side: BadgePanel.side)
+        guard let spot = slots.spot(pid: fw.ownerPID, windowID: fw.windowID, frame: frame, side: BadgePanel.side) else {
+            focusedBadge.orderOut(nil)
+            return
+        }
         // One layer above ordinary windows. A click on a window raises it to
         // the top of the ordinary layer, above this button, which is another
         // app's window, until the click's refresh puts the button back: it
@@ -363,11 +392,12 @@ final class PinBadgeController {
     /// The floating pin shows the window scaled to its own size, so a spot
     /// found on the window scales with it. A cropped pin shows only part of the
     /// window and its corner is somewhere else entirely, so it keeps the corner.
-    private func overlaySpot(_ windowID: UInt32, _ overlay: WindowOverlay) -> BadgeSpot {
+    private func overlaySpot(_ windowID: UInt32, _ overlay: WindowOverlay) -> BadgeSpot? {
         guard overlay.crop == nil,
               let known = slots.knownSpot(pid: overlay.targetPID, windowID: windowID, side: BadgePanel.side),
               known.size.width > 0 else { return .corner }
-        return BadgePlacement.scaledSpot(known.spot, windowWidth: known.size.width,
+        guard let spot = known.spot else { return nil }
+        return BadgePlacement.scaledSpot(spot, windowWidth: known.size.width,
                                          overlayWidth: overlay.frame.width, side: BadgePanel.side)
     }
 

@@ -190,15 +190,16 @@ final class PinnedWindowTracker {
         // - Otherwise → raise overlay to front (user switched away, keep pinned content visible)
         for pw in pinnedWindows {
             if let overlay = overlays[pw.windowID] {
+                let wasVisible = overlay.isPinVisible
                 switch PinPolicy.activationAction(isCropped: overlay.isCropped,
                                                   ownerPID: pw.ownerPID,
                                                   activatedPID: activatedPID) {
                 case .decideByLayering: updateLayering(of: overlay)
                 case .change(let change): apply(change, to: overlay)
                 }
-                // A pin that stayed up through this switch but has lost
-                // its stream gets it back here.
-                overlay.reviveStreamIfNeeded()
+                // A newly raised copy has just started or reused its stream.
+                // AppKit can still report the old, hidden occlusion state here.
+                if wasVisible && overlay.isPinVisible { overlay.reviveStreamIfNeeded() }
             }
         }
         cropsChanged()

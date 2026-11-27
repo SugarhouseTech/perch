@@ -9,9 +9,12 @@ Each of these perches the window you're using, and unperches it if it is
 already perched:
 
 - Press `control` `command` `P`. Change or clear the shortcut in Settings.
-- Click the robin at the right of the window's title bar. A perched window
+- Click the robin in the window's title bar. A perched window
   shows a perched robin in an orange ring; click it to unperch.
 - Click the menu bar icon and choose the window at the top.
+
+If Perch cannot find room between the toolbar controls, it leaves the button
+out. The shortcut and menu still work.
 
 The menu lists every perched window. Choose one to unperch it, or choose
 **Unperch All**. These actions are also available while Perch is paused.

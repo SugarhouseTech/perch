@@ -17,8 +17,6 @@ nonisolated struct BadgeSchedule {
     static let followAfterRefresh: TimeInterval = 1
     /// How long a put-off refresh keeps it going: just enough to be picked up.
     static let followAfterPutOff: TimeInterval = 0.2
-    /// How long to keep going while a title bar is still being worked out.
-    static let followAfterRecheck: TimeInterval = 0.5
     static let tickInterval: TimeInterval = 0.1
     /// The focused window is read on every this-many-th tick.
     static let focusReadEvery = 3
@@ -58,13 +56,6 @@ nonisolated struct BadgeSchedule {
         lastRefresh = now
         refreshPending = false
         return Refresh(runsNow: true, startsTimer: (following || buttonHeld) ? startFollowing() : false)
-    }
-
-    /// A title bar is still being worked out: keep checking a little longer.
-    /// Returns whether the controller should create its timer.
-    mutating func recheckWanted(now: TimeInterval) -> Bool {
-        extend(to: now + Self.followAfterRecheck)
-        return startFollowing()
     }
 
     enum Tick: Equatable {
@@ -135,6 +126,26 @@ nonisolated struct RefusalBackoff {
         if refusals.count > 32 { refusals = refusals.filter { now - $0.value.askedAt < Self.memory } }
         refusals[pid] = (now, earlier == nil ? Self.firstWait : Self.laterWait)
         return earlier == nil
+    }
+}
+
+/// The single pending title-bar retry deadline. Keeping this state pure lets
+/// the controller preserve an existing timer across unrelated updates.
+nonisolated struct SlotRetrySchedule {
+    private(set) var deadline: TimeInterval?
+
+    /// Returns true when the requested deadline differs from the current one.
+    mutating func set(_ next: TimeInterval?) -> Bool {
+        guard deadline != next else { return false }
+        deadline = next
+        return true
+    }
+
+    /// Consume only the timer that still owns this deadline, and only once due.
+    mutating func consume(_ expected: TimeInterval) -> Bool {
+        guard deadline == expected else { return false }
+        deadline = nil
+        return true
     }
 }
 

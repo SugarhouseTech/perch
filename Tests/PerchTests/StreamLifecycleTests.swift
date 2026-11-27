@@ -38,7 +38,7 @@ private func showingPin() -> L {
 
     @Test func raisingAPinAlreadyOnScreenStartsItsStream() {
         var life = knownPin()
-        #expect(life.handle(.broughtToFront(onScreen: true)) == [.syncFrame, .startStream, .startFrameSync])
+        #expect(life.handle(.broughtToFront(onScreen: true)) == [.syncFrame, .raisePreparedPanel, .startStream, .startFrameSync])
     }
 
     @Test func raisingItTwiceDoesNothingTheSecondTime() {
@@ -67,7 +67,7 @@ private func showingPin() -> L {
     @Test func comingBackWithinTheGraceReusesTheStream() {
         var life = showingPin()
         _ = life.handle(.sentBehind)
-        #expect(life.handle(.broughtToFront(onScreen: true)) == [.cancelBehindStop, .syncFrame, .startFrameSync])
+        #expect(life.handle(.broughtToFront(onScreen: true)) == [.cancelBehindStop, .syncFrame, .raisePreparedPanel, .startFrameSync])
         // A grace that fires anyway, having been cancelled too late, stops nothing.
         #expect(life.handle(.behindGraceElapsed) == [])
         #expect(life.streamRunning)
@@ -84,7 +84,7 @@ private func showingPin() -> L {
         var life = knownPin()
         #expect(life.handle(.occlusion(hidden: true)) == [])
         // Shown again: the old report is not trusted.
-        #expect(life.handle(.broughtToFront(onScreen: true)) == [.syncFrame, .startStream, .startFrameSync])
+        #expect(life.handle(.broughtToFront(onScreen: true)) == [.syncFrame, .raisePreparedPanel, .startStream, .startFrameSync])
     }
 
     @Test func aFailingStreamIsRetriedFiveTimesThenLeft() {
@@ -116,7 +116,7 @@ private func showingPin() -> L {
 
     @Test func firstFrameTimeoutRetriesAndACompleteFrameClearsStartingState() {
         var life = knownPin()
-        #expect(life.handle(.broughtToFront(onScreen: true)) == [.syncFrame, .startStream, .startFrameSync])
+        #expect(life.handle(.broughtToFront(onScreen: true)) == [.syncFrame, .raisePreparedPanel, .startStream, .startFrameSync])
         #expect(life.captureState == .starting)
         #expect(life.handle(.firstFrameTimedOut) == [.stopStream, .scheduleRetry])
         #expect(life.captureState == .reconnecting)
@@ -131,7 +131,7 @@ private func showingPin() -> L {
         var life = showingPin()
         #expect(life.captureState == .starting)
         _ = life.handle(.sentBehind)
-        #expect(life.handle(.broughtToFront(onScreen: true)) == [.cancelBehindStop, .syncFrame, .startFrameSync])
+        #expect(life.handle(.broughtToFront(onScreen: true)) == [.cancelBehindStop, .syncFrame, .raisePreparedPanel, .startFrameSync])
         #expect(life.captureState == .starting)
         _ = life.handle(.frameReceived)
         _ = life.handle(.sentBehind)

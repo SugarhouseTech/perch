@@ -153,45 +153,6 @@ import Foundation
         #expect(s.refreshPending)
     }
 
-    struct Recheck: Sendable, CustomTestStringConvertible {
-        /// Times, after a first request at 0, at which the finder still wants a recheck.
-        var again: [TimeInterval]
-        /// The first tick that stops.
-        var stopsAt: TimeInterval
-        var testDescription: String { "asked again at \(again)" }
-    }
-
-    @Test(arguments: [
-        Recheck(again: [], stopsAt: 0.5),
-        Recheck(again: [0.1], stopsAt: 0.6),
-        Recheck(again: [0.1, 0.2, 0.3, 0.4], stopsAt: 0.9),
-        // Asked once more after a gap with no ticks in between: only the later request counts.
-        Recheck(again: [0.4], stopsAt: 0.9),
-    ])
-    func recheckWantedThenNot(_ c: Recheck) {
-        var s = BadgeSchedule()
-        let r23 = s.recheckWanted(now: 0)
-        #expect(r23)
-        var t = 0.0
-        var stopped: TimeInterval?
-        while stopped == nil, t < 10 {
-            t = (t + 0.1).rounded(toPlaces: 1)
-            if s.tick(now: t, buttonHeld: false) == .stop { stopped = t; break }
-            if c.again.contains(t) {
-                let starts = s.recheckWanted(now: t)
-                #expect(!starts)
-            }
-        }
-        #expect(stopped == c.stopsAt)
-    }
-
-    @Test func recheckBeforeTheTimerExistsStartsItOnce() {
-        var s = BadgeSchedule()
-        let r24 = s.recheckWanted(now: 0)
-        #expect(r24)
-        let r25 = s.recheckWanted(now: 0.05)
-        #expect(!r25)
-    }
 }
 
 @Suite struct RefusalBackoffTests {
@@ -269,6 +230,34 @@ import Foundation
             if b.mayAsk(pid: pid, now: now) { asks += 1; _ = b.refused(pid: pid, now: now) }
         }
         #expect(asks <= 4)
+    }
+}
+
+@Suite struct SlotRetryScheduleTests {
+    @Test func identicalDeadlineKeepsItsPendingWake() {
+        var schedule = SlotRetrySchedule()
+        let first = schedule.set(12.5)
+        #expect(first)
+        let same = schedule.set(12.5)
+        #expect(!same)
+        #expect(schedule.deadline == 12.5)
+        let consumed = schedule.consume(12.5)
+        #expect(consumed)
+        #expect(schedule.deadline == nil)
+    }
+
+    @Test func changedOrClearedDeadlineRejectsTheOldWake() {
+        var schedule = SlotRetrySchedule()
+        let first = schedule.set(12.5)
+        #expect(first)
+        let changed = schedule.set(13)
+        #expect(changed)
+        let stale = schedule.consume(12.5)
+        #expect(!stale)
+        let cleared = schedule.set(nil)
+        #expect(cleared)
+        let afterClear = schedule.consume(13)
+        #expect(!afterClear)
     }
 }
 
@@ -374,25 +363,32 @@ private struct Trace {
     var runs: [(at: TimeInterval, kind: Kind)] = []
     var ticks: [TimeInterval] = []
     var stops: [TimeInterval] = []
-    var lastRecheckRequest: TimeInterval?
+    var slotRetryWakes: [TimeInterval] = []
     var finishedCleanly = true
 }
 
-/// Drives a `BadgeSchedule` the way `PinBadgeController` does: events call
-/// `refresh`, a timer ticks while the schedule wants one, and every update asks
-/// for a recheck while the scenario says the finder still wants one.
+/// Models the separate follow and slot-retry timers. Pending retry deadlines
+/// survive unrelated updates unchanged and never keep the follow timer alive.
 private func simulate(_ sc: Scenario) -> Trace {
     var s = BadgeSchedule()
+    var retries = SlotRetrySchedule()
     var trace = Trace()
     var timer: TimeInterval?
+    var retryCandidate: TimeInterval?
     var next = 0
     var budget = sc.recheckBudget
 
     func update(_ t: TimeInterval) {
-        guard t >= sc.recheckFrom, budget > 0 else { return }
-        budget -= 1
-        trace.lastRecheckRequest = t
-        if s.recheckWanted(now: t) { timer = t + BadgeSchedule.tickInterval }
+        guard t >= sc.recheckFrom, !sc.buttonHeld(at: t) else {
+            retryCandidate = nil
+            _ = retries.set(nil)
+            return
+        }
+        if retryCandidate == nil, budget > 0 {
+            budget -= 1
+            retryCandidate = t + 0.3
+        }
+        _ = retries.set(retryCandidate)
     }
 
     var steps = 0
@@ -400,8 +396,16 @@ private func simulate(_ sc: Scenario) -> Trace {
         steps += 1
         let nextEvent = next < sc.events.count ? sc.events[next].at : .infinity
         let nextTick = timer ?? .infinity
-        if nextEvent == .infinity, nextTick == .infinity { return trace }
-        if nextTick <= nextEvent {
+        let nextRetry = retries.deadline ?? .infinity
+        if nextEvent == .infinity, nextTick == .infinity, nextRetry == .infinity { return trace }
+        if nextRetry <= nextTick, nextRetry <= nextEvent {
+            let t = nextRetry
+            let consumed = retries.consume(t)
+            #expect(consumed)
+            retryCandidate = nil
+            trace.slotRetryWakes.append(t)
+            update(t)
+        } else if nextTick <= nextEvent {
             let t = nextTick
             switch s.tick(now: t, buttonHeld: sc.buttonHeld(at: t)) {
             case .stop:
@@ -486,12 +490,8 @@ private func simulate(_ sc: Scenario) -> Trace {
         #expect(trace.finishedCleanly, "seed \(seed)")
         let lastEvent = sc.events.map(\.at).max() ?? 0
         let lastRelease = sc.held.map(\.upperBound).max() ?? 0
-        // The loop runs on until the latest of: a second after the last report,
-        // half a second after the last recheck request, and the button release,
-        // and then for at most one more tick before it notices.
-        let lastCause = max(lastEvent + BadgeSchedule.followAfterRefresh,
-                            (trace.lastRecheckRequest ?? 0) + BadgeSchedule.followAfterRecheck,
-                            lastRelease)
+        // Slot retries run on their own timer and never extend follow work.
+        let lastCause = max(lastEvent + BadgeSchedule.followAfterRefresh, lastRelease)
         let bound = lastCause + BadgeSchedule.tickInterval
         for t in trace.ticks + trace.stops {
             #expect(t <= bound + eps, "seed \(seed): tick at \(t) after bound \(bound)")
@@ -500,32 +500,51 @@ private func simulate(_ sc: Scenario) -> Trace {
     }
 
     @Test(arguments: seeds)
-    func recheckRequestsBoundTheTicksTheyCause(_ seed: UInt64) {
-        // With only a bounded number of recheck requests and no mouse, each
-        // request buys at most half a second, so the total tick count is bounded.
+    func slotRetryRequestsDoNotKeepTheFollowTimerAlive(_ seed: UInt64) {
         var sc = makeScenario(seed: seed)
         sc.events = []
         sc.held = []
         sc.recheckFrom = 0
         let trace = simulate(sc)
-        // Nothing asked for a refresh or for following, so nothing runs: a recheck
-        // is only requested by an update, and an update only follows something.
-        #expect(trace.ticks.isEmpty && trace.runs.isEmpty, "seed \(seed)")
+        #expect(trace.ticks.isEmpty && trace.runs.isEmpty && trace.slotRetryWakes.isEmpty, "seed \(seed)")
     }
 
     @Test(arguments: seeds)
-    func requestedRechecksAreBounded(_ seed: UInt64) {
-        // One refresh, then the finder wants a recheck `budget` times.
+    func requestedSlotRetriesAreBoundedAndSpaced(_ seed: UInt64) {
+        // One refresh, then the finder wants a bounded chain of retries.
         var sc = Scenario()
         sc.events = [.init(at: 1, following: false)]
         sc.recheckFrom = 0
         sc.recheckBudget = Int(seed % 11)
         let trace = simulate(sc)
-        let budget = Double(sc.recheckBudget)
-        // Each request extends by 0.5s; ticks are 0.1s apart.
-        let most = (budget * BadgeSchedule.followAfterRecheck) / BadgeSchedule.tickInterval + 2
-        #expect(Double(trace.ticks.count) <= most, "seed \(seed): \(trace.ticks.count) ticks")
+        #expect(trace.slotRetryWakes.count <= sc.recheckBudget, "seed \(seed): \(trace.slotRetryWakes.count) wakes")
+        for (a, b) in zip(trace.slotRetryWakes, trace.slotRetryWakes.dropFirst()) {
+            #expect(b - a >= 0.3 - eps, "seed \(seed): retries at \(a), \(b)")
+        }
         #expect(trace.finishedCleanly)
+    }
+
+    @Test func unrelatedUpdatesKeepTheExistingSlotRetryDeadline() {
+        var sc = Scenario()
+        sc.events = [.init(at: 0, following: false), .init(at: 0.1, following: false)]
+        sc.recheckFrom = 0
+        sc.recheckBudget = 3
+        let trace = simulate(sc)
+        #expect(trace.slotRetryWakes.first == 0.3)
+    }
+
+    @Test func heldMouseCancelsSlotRetryUntilRelease() {
+        var sc = Scenario()
+        sc.events = [.init(at: 0, following: false), .init(at: 1, following: false)]
+        sc.held = [0..<1]
+        sc.recheckFrom = 0
+        sc.recheckBudget = 3
+        let trace = simulate(sc)
+        if let first = trace.slotRetryWakes.first {
+            #expect(abs(first - 1.3) < 1e-9)
+        } else {
+            Issue.record("no retry wake after release")
+        }
     }
 
     @Test func noEventsNothingEverRuns() {

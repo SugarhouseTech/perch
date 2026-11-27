@@ -97,6 +97,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let front = NSWorkspace.shared.frontmostApplication {
                 self.tracker.appActivated(front.processIdentifier)
             }
+            // Raising a prepared copy comes before any Accessibility queries
+            // for buttons in the newly active app's toolbar.
+            self.badges?.refresh()
             self.recoverEventTapIfNeeded()
             // Covers coming back from System Settings with a permission
             // granted or taken away.

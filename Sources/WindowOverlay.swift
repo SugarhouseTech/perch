@@ -45,6 +45,8 @@ class WindowOverlay: NSPanel {
     /// so ScreenCaptureKit can't recycle it out from under the layer.
     private var displayedFrame: CVPixelBuffer?
     private var frameSyncTimer: Timer?
+    private var captureStatusTimer: Timer?
+    private var captureStatusTiming = CaptureStatusTiming()
     private var firstFrameDeadline: Timer?
     private var preShowDeadline: Timer?
     /// The part of the window the running stream was configured for, so a
@@ -191,6 +193,7 @@ class WindowOverlay: NSPanel {
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
+        animationBehavior = .none
         isFloatingPanel = true
         hidesOnDeactivate = false
         collectionBehavior = Self.pinToAllSpaces
@@ -199,6 +202,8 @@ class WindowOverlay: NSPanel {
 
         // Layer-hosting view: frames land straight on the layer as IOSurfaces,
         // no NSImage conversion.
+        // A screenshot and the stream's first frame replace one another in place.
+        contentLayer.actions = ["contents": NSNull(), "contentsRect": NSNull()]
         contentLayer.contentsGravity = .resize
         let container = OverlayContentView(frame: NSRect(origin: .zero, size: frame.size))
         container.wantsLayer = true
@@ -298,9 +303,12 @@ class WindowOverlay: NSPanel {
 
     private func perform(_ effect: StreamLifecycle.Effect) {
         switch effect {
-        case .startStream: startStream()
+        case .raisePreparedPanel: showPanel()
+        // Ordering the panel can synchronously report occlusion. Honor the
+        // current state if that notification superseded a pending start.
+        case .startStream: if life.streamRunning { startStream() }
         case .stopStream: stopStream()
-        case .startFrameSync: startFrameSync()
+        case .startFrameSync: if life.pinVisible && !life.outOfSight { startFrameSync() }
         case .stopFrameSync: stopFrameSync()
         case .syncFrame: syncFrameWithTarget()
         case .resolveWindow: resolveSCWindow()
@@ -327,7 +335,30 @@ class WindowOverlay: NSPanel {
     private func updateCaptureStatus() {
         let state = life.captureState
         if state != .stopped { announcedStop = false }
-        guard life.pinVisible, !life.outOfSight,
+        let eligible = life.pinVisible && !life.outOfSight
+        let pending = state == .starting || state == .reconnecting
+        switch captureStatusTiming.update(isPending: pending, isVisible: eligible,
+                                          now: ProcessInfo.processInfo.systemUptime) {
+        case .hidden:
+            captureStatusTimer?.invalidate()
+            captureStatusTimer = nil
+            captureStatusView.isHidden = true
+            if state != .stopped { return }
+        case .wait(let remaining):
+            captureStatusView.isHidden = true
+            if captureStatusTimer == nil {
+                captureStatusTimer = Timer.onMain(every: remaining, repeats: false) { [weak self] in
+                    guard let self else { return }
+                    self.captureStatusTimer = nil
+                    self.updateCaptureStatus()
+                }
+            }
+            return
+        case .show:
+            captureStatusTimer?.invalidate()
+            captureStatusTimer = nil
+        }
+        guard eligible,
               state == .starting || state == .reconnecting || state == .stopped else {
             captureStatusView.isHidden = true
             return
@@ -852,17 +883,7 @@ class WindowOverlay: NSPanel {
         // Brings the frame up to date first, so the pin is raised where its
         // window is now, not where it was when it went behind.
         send(.broughtToFront(onScreen: onScreen))
-        if onScreen {
-            // Already on screen but behind: just raise it. The last streamed
-            // frame is still on the layer, so there is content until fresh
-            // frames land.
-            level = .floating
-            setShown(true)
-            orderFront(nil)
-        } else {
-            // First time: put it on screen with content already in place.
-            doInitialShow()
-        }
+        if !onScreen { doInitialShow() }
     }
 
     /// Drop overlay behind all normal windows (invisible to user, but still on-screen).
@@ -874,8 +895,8 @@ class WindowOverlay: NSPanel {
         // Not yet shown for the first time: there is nothing to put behind,
         // and ordering it back would put an empty panel on screen.
         guard isVisible else { return }
-        level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.normalWindow)) - 1)
         setShown(false)
+        level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.normalWindow)) - 1)
         orderBack(nil)
     }
 
@@ -887,12 +908,7 @@ class WindowOverlay: NSPanel {
     /// behind is also transparent and takes no clicks. It stays on screen,
     /// as before, which is what avoids a flicker when it comes back.
     private func setShown(_ shown: Bool) {
-        // Through the animator with no duration, so a fade-in still running
-        // is replaced rather than left to finish at full opacity.
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0
-            self.animator().alphaValue = shown ? 1 : 0
-        }
+        alphaValue = shown ? 1 : 0
         ignoresMouseEvents = !shown
     }
 
@@ -922,6 +938,9 @@ class WindowOverlay: NSPanel {
         isPreparingFirstShow = false
         preShowDeadline?.invalidate()
         preShowDeadline = nil
+        captureStatusTimer?.invalidate()
+        captureStatusTimer = nil
+        captureStatusTiming.reset()
         send(.removed)
         AXScroller.forget(windowID: targetWindowID)
         cancelGesture()
@@ -990,23 +1009,23 @@ class WindowOverlay: NSPanel {
             contentLayer.contents = image
         }
         if isPinVisible {
-            fadeIn()
+            showFirstPanel()
             return
         }
-        level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.normalWindow)) - 1)
         setShown(false)
+        level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.normalWindow)) - 1)
         orderBack(nil)
         wplog("overlay: ready behind wid=\(targetWindowID)")
     }
 
     private func doInitialShow() {
         if firstShowWasPrepared {
-            fadeIn()
+            showFirstPanel()
             return
         }
         guard let scWindow = self.scWindow else {
             // SCWindow not resolved yet — show immediately, stream will fill in
-            fadeIn()
+            showFirstPanel()
             return
         }
         // Going behind and coming back while the screenshot is being taken
@@ -1018,16 +1037,15 @@ class WindowOverlay: NSPanel {
         beginPreShowCapture(scWindow)
     }
 
-    private func fadeIn() {
-        guard !isRemoved else { return }
+    private func showPanel() {
         level = .floating
-        alphaValue = 0
-        ignoresMouseEvents = false
+        setShown(true)
         orderFront(nil)
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0
-            self.animator().alphaValue = 1
-        }
+    }
+
+    private func showFirstPanel() {
+        guard !isRemoved, isPinVisible else { return }
+        showPanel()
         send(.fadedIn)
     }
 

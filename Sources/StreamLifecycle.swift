@@ -70,6 +70,8 @@ nonisolated struct StreamLifecycle {
     enum Effect: Equatable {
         /// Create and start a stream for the known window.
         case startStream
+        /// Put the staged pixels on screen before configuring capture.
+        case raisePreparedPanel
         case stopStream
         case startFrameSync
         case stopFrameSync
@@ -138,7 +140,7 @@ nonisolated struct StreamLifecycle {
             restarts = 0
             effects.append(.syncFrame)
             guard onScreen else { return effects }
-            return effects + startStream() + [.startFrameSync]
+            return effects + [.raisePreparedPanel] + startStream() + [.startFrameSync]
 
         case .fadedIn:
             guard pinVisible else { return [] }
