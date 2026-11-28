@@ -44,8 +44,8 @@ minimised window stops updating.
 
 ## Clicking and scrolling a perched window
 
-Typing always goes to the app you're using; to type into a perched window,
-click it to switch to it.
+Typing goes to the app you're using. To type in the original window, use
+the click or `command`-click gesture for your macOS version below.
 
 ### macOS 27 and later
 
@@ -55,16 +55,18 @@ click it to switch to it.
 | Scroll vertically | Scrolls the real window, if **Scroll a perched window without switching to it** is on and the app supports it |
 | `option`-drag | Crops |
 
-Perch uses macOS Accessibility to scroll. Some apps, including some Electron
-and Chromium apps, don't expose scroll controls. Click the perched copy to
-open the original window and scroll there.
+Scrolling without switching is off by default on macOS 27 and later. It uses
+Accessibility, and some apps don't expose scroll controls. If Perch says
+**Can’t scroll here. Click to open.**, click the copy to scroll in the original.
 
 ### macOS 14 to 26
 
 With **Click and scroll a perched window without switching to it** on (the
-default), clicks, drags and scrolling go straight to the real window, so
-buttons, links and text selection work in place. `command`-click takes you
-to the real window. With it off, any click takes you there.
+default), clicks, drags and scrolling on a full-window copy go straight to
+the real window, so buttons, links and text selection work in place.
+`command`-click takes you to the real window. With it off, a plain click
+takes you there. In a crop,
+a plain click opens the real window and dragging moves the crop.
 
 ## Settings
 
@@ -72,15 +74,22 @@ Open **Settings…** from the menu bar icon, or open Perch again while it is
 running. If an update window is already open, reopening Perch brings it to
 the front, even with the menu bar and Dock icons hidden.
 
+[See General and Updates in the direct download](images/settings.png).
+
 - **Perching**: the shortcut; the perch and unperch buttons; and whether an
   unperched window is brought to the front (**Leave it there**) or left
   where it was (**Hide it**).
 - **Perched Windows**: clicking and scrolling without switching, and
   whether perched windows show on every desktop.
-- **General** includes **Open at login**, which Perch turns on at first launch.
+- **General** includes **Open at login**. Perch enables it on a new install
+  and preserves your choice when you update.
   **Show in menu bar (top of screen)** is on by default. If you hide the icon,
   open Perch again from Applications to reach Settings. **Highlight the menu bar
   icon with a gray oval** makes the robin easier to spot on busy wallpapers.
+- **License** (direct download) shows your trial or licence status. After the
+  14-day trial, you can still unperch existing windows. Choose **Enter Key…**
+  to activate the key from your receipt and perch more windows. **Lost your key?**
+  opens the order lookup. **Deactivate This Mac** frees its place on your licence.
 - **Updates** (direct download) checks daily while Perch is running.
   **Install updates automatically** is on by default. Perch can download an
   update while you work and restart once your last perched window is gone.
@@ -95,6 +104,8 @@ the front, even with the menu bar and Dock icons hidden.
   - **Button position**: for apps whose title bars Perch can't read, set
     where the button goes. Discord and Obsidian are set up already.
   - **Show the button only when window is perched**.
+  - Choose **Add an App** to pick a running app. Click the minus button beside
+    its name to forget its settings.
 
 **Done** closes Settings and keeps Perch running in the background. **Quit Perch** exits the app.
 
@@ -108,8 +119,8 @@ defaults write tech.sugarhouse.Perch captureRate -float 10
 ## Permissions
 
 Both are in System Settings → Privacy & Security. The setup window asks for
-them on first run, and the menu bar icon shows a red dot while one is
-missing.
+them on first run and reappears at launch while either is missing. The menu bar
+icon shows a red dot until both are granted.
 
 - **Accessibility**: identifying the window you’re using, the shortcut, the
   title bar buttons, scrolling, and bringing windows forward.
@@ -119,17 +130,19 @@ missing.
 
 ## Troubleshooting
 
-**The shortcut or buttons stopped working after a rebuild.** macOS ties the
-Accessibility grant to one exact build. Remove Perch from the Accessibility
-list and add it again, or sign your builds (see below).
+**The shortcut or buttons stopped working after a rebuild.** An ad hoc build
+can lose its Accessibility grant when you replace it. Remove Perch from the
+Accessibility list and add it again. For future builds, use the same bundle
+identifier and Developer ID each time (see [Building](#building)).
 
 **A perched window says Capture stopped.** Click **Retry** on the perched
 copy. If Screen Recording is missing, grant it in Setup and restart Perch
 if prompted.
 
-**The menu bar icon is missing.** Run Perch from `/Applications`; menu bar
-managers such as Bartender only see apps there. Or open Perch again to reach
-Settings.
+**The menu bar icon is missing.** Open Perch again from Applications. In
+**Settings → General**, turn on **Show in menu bar (top of screen)**.
+If a menu bar manager still can't find it, check that you're running the
+copy in `/Applications`.
 
 **A perched window is stuck on screen.** Choose **Unperch All**, or quit
 Perch.
@@ -143,8 +156,8 @@ make run       # build and open it
 make install   # copy it to /Applications (INSTALL_DIR to change)
 ```
 
-A copy built from source has no updater and no trial: pull and run
-`make install` again.
+To update a standard source build, quit Perch, pull the latest source, run
+`make install` and reopen `/Applications/Perch.app`.
 
 So permissions survive rebuilds, sign with your own Developer ID in a
 `local.mk` beside the Makefile (git ignores it):

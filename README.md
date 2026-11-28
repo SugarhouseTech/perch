@@ -11,11 +11,13 @@ build log stays on screen while you work somewhere else.
 Perch needs macOS 14 or later.
 
 **Download** it from [sugarhouse.tech/products/perch](https://sugarhouse.tech/products/perch/).
-It's free for 14 days, then $6 once. The download is signed, notarised and
-keeps itself up to date.
+It's free for 14 days, then $6 once. The signed, notarised download checks
+for updates daily while Perch is running. Automatic installation waits until
+your last window is unperched before restarting. You can turn it off in
+**Settings → Updates**.
 
-**Or build it** yourself, free, with the Xcode 26 command line tools
-(Swift 6.2):
+**Or build it** yourself, free, with the Xcode command line tools
+(Swift 6.2 or later):
 
 ```sh
 git clone https://github.com/SugarhouseTech/perch.git
@@ -23,8 +25,9 @@ cd perch
 make install
 ```
 
-Open Perch from `/Applications`. A setup window asks for Accessibility and
-Screen Recording.
+Open Perch from `/Applications`. Setup asks for Accessibility and Screen
+Recording. On a new install, Perch also registers to open at login. You can
+change that in **Settings → General**.
 
 ## Use
 
@@ -32,20 +35,22 @@ Screen Recording.
   title bar, or pick it from the menu bar icon. Do the same to unperch.
 - **Keep part of it**: `option`-drag across a perched window. `option`-click
   to show the whole window again.
-- **Go to the real window**: click the perched copy.
+- **Go to the real window** with a click on the perched copy on macOS 27 or
+  later. On macOS 14–26, use `command`-click.
 
-When you switch to a perched window's app, the copy steps aside, then comes
-back when you leave.
+When you switch to a perched window's app, the full-window copy steps
+aside, then comes back when you leave. A crop can stay visible while you
+use another window in the same app.
 
 The [guide](docs/guide.md) covers the rest: clicking and scrolling perched
 windows, cropping, every setting, troubleshooting, and building from source.
 
 ## Privacy
 
-Perch records only the windows you perch, and only while they are on screen.
-It saves nothing and sends nothing. The download checks sugarhouse.tech once
-a day for updates, and contacts Polar once when you enter a key. A copy
-built from source never connects to the internet.
+Perch keeps the live image of each perched window in memory on your Mac.
+It never saves or uploads a recording. The direct download contacts
+sugarhouse.tech for updates and Polar when you activate a licence key or
+deactivate a Mac. The standard source build runs offline.
 
 ## Credits
 

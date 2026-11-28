@@ -15,16 +15,17 @@ a user reads (menus, Settings, the setup window, the README). The code keeps
 
 ## Build and test
 
-- `make test` runs the unit tests, in well under a second.
-- `make app` builds an ad hoc signed app in `.build/local`, `make run` opens
+- `make test` runs the unit tests. Use `PERCH_DIRECT=1 swift test` to
+  compile and test with the direct-download features enabled.
+- `make app` builds an app in `.build/local` (signed ad hoc by default), `make run` opens
   it, and `make install` puts it in `/Applications`.
 - Try real behaviour in the installed app, which is the one holding the
   Accessibility and Screen Recording grants. An ad hoc rebuild loses them;
-  a Developer ID set in `local.mk` keeps them (see the README).
-- `PERCH_DIRECT=1` builds the download sold at sugarhouse.tech: it adds
-  Sparkle and the trial and licence (`Licensing`, `Updater`, all inside
-  `#if PERCH_DIRECT`). Plain builds leave both out and stay free. The
-  release scripts that sign, notarise and publish it live outside this repo.
+  a Developer ID set in `local.mk` keeps them (see [Building](docs/guide.md#building)).
+- `PERCH_DIRECT=1` enables Sparkle, the trial and licensing for the download
+  sold at sugarhouse.tech. The release scripts live outside this repo. They
+  embed Sparkle and configure the update feed before signing, notarising and
+  publishing the app. Standard source builds stay free and update manually.
 - The debug log is turned on with
   `defaults write tech.sugarhouse.Perch debugLogging -bool true` and written to
   `~/Library/Logs/Perch/perch.log`.
@@ -49,6 +50,7 @@ answer.
 | `BadgeSchedule`, `BadgeOffsets`, `TitleBarSlotFinder.merge`: pin button timing and placement | `PinBadges`, `TitleBarSlot` |
 | `EventMapping`, `ScrollMath`: events and scrolling sent to a pinned window | `EventForwarder`, `AXScroller` |
 | `LicensePolicy`: the trial, and reading Polar's answer to a key | `Licensing` |
+| `AutomaticInstall`: when a staged update can restart Perch | `Updater` |
 
 `Sources/JorvikKit` is shared code from the original app (permissions, launch
 at login, the menu bar icon).
@@ -71,10 +73,10 @@ on (see `Package.swift`), so the compiler checks which thread owns what.
 - The app target runs on the main actor by default. The pure logic above is
   marked `nonisolated`, which is what lets tests and other queues call it.
   A new decision type gets `nonisolated` too.
-- Only three things run off the main thread: the hotkey tap (`HotkeyTap`,
-  state behind a lock), `AXScroller` (its own serial queue, because
-  Accessibility calls block), and ScreenCaptureKit's frame callbacks in
-  `WindowOverlay`. None of them touches main thread state directly.
+- `HotkeyTap` protects its state with a lock. `AXScroller` uses a serial
+  queue because Accessibility calls block. `WindowOverlay` receives
+  ScreenCaptureKit frames on its sample queue, and diagnostic files are
+  written on a separate serial queue. Keep main actor state on the main actor.
 - Observe notifications and run timers with `observeOnMain` and `Timer.onMain`
   (`Sources/MainThread.swift`), not the closure APIs.
 - A main actor class's deinit can run on any thread, so cleanup goes in an

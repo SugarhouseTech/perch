@@ -85,9 +85,9 @@ The `icon-images` skill in `.claude/skills/` walks an agent through a round.
 
 ## How the design was chosen
 
-Three rounds, November 2026, each sent to Google Gemini Nano Banana 2.1,
+The five rounds in November 2026 used Google Gemini Nano Banana 2.1,
 Google Gemini 3 Pro Image and OpenAI GPT-5.4 Image 2 through OpenRouter's
-chat completions API (`modalities: ["image", "text"]`):
+chat completions API (`modalities: ["image", "text"]`).
 
 1. A broad brief: menu bar glyph pairs (in flight, perched) and app icons in
    many art styles. Spread-wing birds seen from the front did not read at
