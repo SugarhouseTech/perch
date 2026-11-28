@@ -14,6 +14,8 @@ enum SetupWindow {
     private static var window: NSWindow?
     private static let shownKey = "didShowSetup"
 
+    static var isFirstLaunch: Bool { !UserDefaults.standard.bool(forKey: shownKey) }
+
     static var isAccessibilityGranted: Bool { AXIsProcessTrusted() }
     static var isScreenRecordingGranted: Bool { CGPreflightScreenCaptureAccess() }
     static var isMissingPermission: Bool { !isAccessibilityGranted || !isScreenRecordingGranted }
@@ -21,7 +23,7 @@ enum SetupWindow {
     /// Whether to show the window as Perch starts: on its first run, as a
     /// welcome, and afterwards only while something is missing.
     static var shouldShowAtLaunch: Bool {
-        isMissingPermission || !UserDefaults.standard.bool(forKey: shownKey)
+        isMissingPermission || isFirstLaunch
     }
 
     /// - Parameters:

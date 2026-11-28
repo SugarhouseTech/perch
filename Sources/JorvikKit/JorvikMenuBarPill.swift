@@ -159,7 +159,7 @@ struct MenuBarPillToggle: View {
     var onChanged: (() -> Void)?
 
     var body: some View {
-        Toggle("Background behind the menu bar icon", isOn: $enabled)
+        Toggle("Highlight the menu bar icon with a gray oval", isOn: $enabled)
             .onChange(of: enabled) { _, newValue in
                 UserDefaults.standard.set(newValue, forKey: "menuBarPillEnabled")
                 onChanged?()

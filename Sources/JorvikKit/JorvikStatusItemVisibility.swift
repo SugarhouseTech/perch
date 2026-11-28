@@ -37,16 +37,14 @@ public struct MenuBarVisibilitySettings: View {
     public init() {}
 
     public var body: some View {
-        Section("Menu Bar") {
-            Toggle("Show in menu bar (top of screen)", isOn: $showIcon)
-                .onChange(of: showIcon) { _, newValue in
-                    JorvikStatusItemVisibility.setVisible(newValue)
-                }
-            if !showIcon {
-                Label("Open Perch again from Applications to access Settings.", systemImage: "info.circle")
-                    .font(.settingsHelp)
-                    .foregroundStyle(.secondary)
+        Toggle("Show in menu bar (top of screen)", isOn: $showIcon)
+            .onChange(of: showIcon) { _, newValue in
+                JorvikStatusItemVisibility.setVisible(newValue)
             }
+        if !showIcon {
+            Label("Open Perch again from Applications to access Settings.", systemImage: "info.circle")
+                .font(.settingsHelp)
+                .foregroundStyle(.secondary)
         }
     }
 }

@@ -1,8 +1,16 @@
 import Foundation
+import ServiceManagement
 import Testing
 @testable import Perch
 
 @Suite struct AppSettingsTests {
+    @Test(arguments: [true, false],
+          [SMAppService.Status.notRegistered, .enabled, .requiresApproval, .notFound])
+    func openAtLoginDefaultsOnOnlyForANewInstall(firstLaunch: Bool, status: SMAppService.Status) {
+        #expect(AppDelegate.shouldRegisterAtLogin(firstLaunch: firstLaunch, status: status)
+                == (firstLaunch && status == .notRegistered))
+    }
+
     @Test(arguments: [
         (40.4, 40.0), (40.6, 41.0), (-5, BadgeOffsets.range.lowerBound), (0, BadgeOffsets.range.lowerBound),
         (9999, BadgeOffsets.range.upperBound), (Double.nan, BadgeOffsets.range.lowerBound),

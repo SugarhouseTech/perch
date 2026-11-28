@@ -107,14 +107,14 @@ struct PerchSettingsContent: View {
 
         Section("General") {
             JorvikLaunchAtLoginToggle()
+            MenuBarVisibilitySettings()
             MenuBarPillToggle { delegate.updateIcon() }
         }
 
         #if PERCH_DIRECT
         LicenseSettingsSection()
+        UpdateSettingsSection()
         #endif
-
-        MenuBarVisibilitySettings()
 
         Section("Permissions") {
             PermissionRow(title: "Accessibility",
@@ -144,6 +144,29 @@ struct PerchSettingsContent: View {
         BadgeOffsetSettings(badgeControlsEnabled: badgePinned || badgeFocused)
     }
 }
+
+#if PERCH_DIRECT
+/// Update controls for the direct download. Source builds do not include Sparkle.
+private struct UpdateSettingsSection: View {
+    @ObservedObject private var updater = Updater.shared
+
+    var body: some View {
+        Section("Updates") {
+            Toggle("Install updates automatically", isOn: Binding(
+                get: { updater.automaticallyInstallsUpdates },
+                set: { updater.automaticallyInstallsUpdates = $0 }
+            ))
+
+            Button("Check for Updates", action: Updater.checkForUpdates)
+                .disabled(!updater.canCheckForUpdates)
+            if updater.isWaitingForUnperch {
+                Text("An update is ready. Perch will restart when you unperch your last window.")
+                    .font(.settingsHelp)
+            }
+        }
+    }
+}
+#endif
 
 /// A permission in Settings: what it is, why Perch needs it, and either
 /// "Granted" or the button that asks for it. A plain row, because

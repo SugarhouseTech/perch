@@ -78,6 +78,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         tracker.onChange = { [weak self] in
             self?.updateIcon()
             self?.badges?.refresh()
+            #if PERCH_DIRECT
+            Updater.shared.perchesDidChange()
+            #endif
         }
         tracker.onCaptureDenied = { [weak self] pw in
             PinFeedbackHUD.show("Unperched: allow Screen Recording", windowID: CGWindowID(pw.windowID))
@@ -126,15 +129,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         #if PERCH_DIRECT
         // Starts Sparkle's daily check, and reads the trial and key once.
-        _ = Updater.controller
+        Updater.shared.start { [tracker] in !tracker.pinnedWindows.isEmpty }
         _ = Licensing.shared
         #endif
 
         wplog("Launched successfully")
 
+        // Previous versions also showed setup on first launch. An existing
+        // user's unregistered login item may be a deliberate choice.
+        if Self.shouldRegisterAtLogin(firstLaunch: SetupWindow.isFirstLaunch,
+                                      status: SMAppService.mainApp.status) {
+            do {
+                try SMAppService.mainApp.register()
+            } catch {
+                wplog("Could not enable Open at login: \(error.localizedDescription)")
+            }
+        }
+
         // Shown without taking the keyboard: at login, it would otherwise
         // grab whatever the user had started typing into.
         if SetupWindow.shouldShowAtLaunch { SetupWindow.show(shortcut: shortcutDisplayString(), activate: false) }
+    }
+
+    nonisolated static func shouldRegisterAtLogin(firstLaunch: Bool, status: SMAppService.Status) -> Bool {
+        firstLaunch && status == .notRegistered
     }
 
     private func updateAppPause() {
@@ -168,10 +186,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         permissionTimer?.invalidate()
         HotkeyTap.shared.uninstall()
         if let obs = focusObserver { NSWorkspace.shared.notificationCenter.removeObserver(obs) }
+        // Clearing the final perch during Quit must not request an update relaunch.
+        tracker.onChange = nil
         tracker.unpinAll()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        #if PERCH_DIRECT
+        if Updater.shared.showUpdateIfInProgress() { return false }
+        #endif
         // Floating copies also count as visible windows. Settings must be
         // reachable even when one is on screen or a permission is missing.
         openSettings()
@@ -477,6 +500,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return false
         }
         #if PERCH_DIRECT
+        // The silent installer requested termination while there were no perches.
+        guard !Updater.shared.isRestartingForUpdate else { return false }
         // After the trial, a new perch asks for a key; ones already made stay,
         // and can still be unperched.
         guard LicensePolicy.allowsToggle(
@@ -723,3 +748,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         s.count > max ? String(s.prefix(max)) + "…" : s
     }
 }
+
+#if PERCH_DIRECT
+extension AppDelegate: NSMenuItemValidation {
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        item.action != #selector(checkForUpdates) || Updater.shared.canCheckForUpdates
+    }
+}
+#endif

@@ -69,18 +69,23 @@ to the real window. With it off, any click takes you there.
 ## Settings
 
 Open **Settings…** from the menu bar icon, or open Perch again while it is
-running.
+running. If an update window is already open, reopening Perch brings it to
+the front, even with the menu bar and Dock icons hidden.
 
 - **Perching**: the shortcut; the perch and unperch buttons; and whether an
   unperched window is brought to the front (**Leave it there**) or left
   where it was (**Hide it**).
 - **Perched Windows**: clicking and scrolling without switching, and
   whether perched windows show on every desktop.
-- **General**: open at login, and a background behind the menu bar icon for
-  busy wallpapers.
-- **Show in menu bar (top of screen)** is on by default. With it off, open
-  Perch again to reach Settings. **Done** closes Settings and keeps Perch
-  running in the background. **Quit Perch** exits the app.
+- **General** includes **Open at login**, which Perch turns on at first launch.
+  **Show in menu bar (top of screen)** is on by default. If you hide the icon,
+  open Perch again from Applications to reach Settings. **Highlight the menu bar
+  icon with a gray oval** makes the robin easier to spot on busy wallpapers.
+- **Updates** (direct download) checks daily while Perch is running.
+  **Install updates automatically** is on by default. Perch can download an
+  update while you work and restart once your last perched window is gone.
+  Turn it off to review future updates before installing, or choose **Check for
+  Updates** to check now.
 - **Permissions**: what's granted, with a button for what isn't.
 - **Apps**: change how Perch treats an app.
   - **Pause Perch while this app is in front** hides perched windows and their
@@ -90,6 +95,8 @@ running.
   - **Button position**: for apps whose title bars Perch can't read, set
     where the button goes. Discord and Obsidian are set up already.
   - **Show the button only when window is perched**.
+
+**Done** closes Settings and keeps Perch running in the background. **Quit Perch** exits the app.
 
 A perched window redraws only when it changes, up to 30 times a second. To
 lower that, for example to save battery while perching a video:
