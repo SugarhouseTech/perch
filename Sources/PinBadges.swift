@@ -149,6 +149,7 @@ final class PinBadgeController {
         // A put-off refresh is part of a burst: the next follow tick picks it up.
         guard decision.runsNow else { return }
         slots.offsets = BadgeOffsets.all()
+        slots.side = BadgeSide.stored(in: .standard)
         onlyWhenPinned = BadgeOffsets.onlyWhenPinned()
         ignoredApps = BadgeOffsets.ignored()
         observeFrontmostApp()

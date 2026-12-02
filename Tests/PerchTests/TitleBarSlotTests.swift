@@ -44,6 +44,41 @@ final class TitleBarSlotTests: XCTestCase {
         XCTAssertLessThan(gap, TitleBarSlot.leftGap + TitleBarSlot.step)
     }
 
+    func testPreferringTheLeftStartsBesideTheTrafficLights() {
+        // Nothing in the way: as far left as the traffic lights allow.
+        let inset = TitleBarSlot.inset(side: 22, width: 800, prefer: .left, probe: bar())
+        XCTAssertEqual(800 - inset! - 22, TitleBarSlot.leftExclusion, accuracy: TitleBarSlot.step)
+        // Finder: the same spot either way, beside its traffic lights.
+        let finder = bar(0...400, 840...920)
+        XCTAssertEqual(TitleBarSlot.inset(side: 22, width: 920, prefer: .left, probe: finder),
+                       TitleBarSlot.inset(side: 22, width: 920, probe: finder))
+    }
+
+    func testLeftClearanceFollowsTheZoomButton() {
+        // Setapp's Settings: traffic lights ending 66pt in.
+        XCTAssertEqual(TitleBarSlot.leftClear(zoomRight: 66), 66 + TitleBarSlot.leftGap)
+        // Lights ending early still keep the old minimum; odd answers are ignored.
+        XCTAssertEqual(TitleBarSlot.leftClear(zoomRight: 50), TitleBarSlot.leftExclusion)
+        XCTAssertEqual(TitleBarSlot.leftClear(zoomRight: nil), TitleBarSlot.leftExclusion)
+        XCTAssertEqual(TitleBarSlot.leftClear(zoomRight: 900), TitleBarSlot.leftExclusion)
+        // The badge starts there when preferring the left.
+        let inset = TitleBarSlot.inset(side: 22, width: 560, prefer: .left, leftClear: 78, probe: bar())
+        XCTAssertEqual(560 - inset! - 22, 78, accuracy: TitleBarSlot.step)
+        XCTAssertGreaterThanOrEqual(560 - inset! - 22, 78)
+    }
+
+    func testPreferringTheLeftFallsBackToTheRight() {
+        // The left half full of buttons, the right free.
+        let inset = TitleBarSlot.inset(side: 22, width: 800, prefer: .left, probe: bar(400...800))
+        XCTAssertEqual(inset, TitleBarSlot.margin)
+    }
+
+    func testPreferringTheLeftNeverAsksTooManyTimes() {
+        var asked = 0
+        _ = TitleBarSlot.inset(side: 22, width: 4000, prefer: .left) { _, _ in asked += 1; return .taken }
+        XCTAssertLessThanOrEqual(asked, TitleBarSlot.maxProbes)
+    }
+
     func testAnAppThatDoesNotAnswerReturnsNoSlot() {
         XCTAssertNil(TitleBarSlot.inset(side: 22, width: 800) { _, _ in .failed })
     }
@@ -228,6 +263,19 @@ final class TitleBarRecheckTests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(b - a, min(Finder.settle, Finder.recheckDelay(afterTries: 1)) - 1e-9)
             }
         }
+    }
+}
+
+@Suite struct BadgeSideTests {
+    @Test func readsWhatSettingsStoresAndDefaultsToTheRight() throws {
+        let name = "BadgeSideTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        #expect(BadgeSide.stored(in: defaults) == .right)
+        defaults.set("left", forKey: BadgeSide.key)
+        #expect(BadgeSide.stored(in: defaults) == .left)
+        defaults.set("middle", forKey: BadgeSide.key)
+        #expect(BadgeSide.stored(in: defaults) == .right)
     }
 }
 

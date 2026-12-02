@@ -16,6 +16,7 @@ struct PerchSettingsContent: View {
     @AppStorage(UnpinBehavior.key) private var unpinBehavior: UnpinBehavior = .default
     @AppStorage(PinBadgeController.pinnedKey) private var badgePinned: Bool = true
     @AppStorage(PinBadgeController.focusedKey) private var badgeFocused: Bool = true
+    @AppStorage(BadgeSide.key) private var badgeSide: BadgeSide = .default
     @AppStorage(PerchPermissionActions.askedAccessibilityKey) private var askedAccessibility = false
 
     /// Both kept current by JorvikKit — see `JorvikPermissionWatcher`. These two rows used
@@ -75,6 +76,12 @@ struct PerchSettingsContent: View {
             )
             Toggle("Show a perch button in the title bar of the window you're using", isOn: $badgeFocused)
             Toggle("Show an unperch button on perched windows", isOn: $badgePinned)
+            Picker(selection: $badgeSide) {
+                ForEach(BadgeSide.allCases, id: \.self) { Text($0.title).tag($0) }
+            } label: {
+                Text("Put perch buttons in the title bar")
+            }
+            .disabled(!badgeFocused && !badgePinned)
             Picker(selection: $unpinBehavior) {
                 ForEach(UnpinBehavior.allCases, id: \.self) { Text($0.title).tag($0) }
             } label: {

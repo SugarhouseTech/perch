@@ -40,14 +40,20 @@ nonisolated enum TitleBarSlot {
         let y: CGFloat
     }
 
-    /// Distances are measured from the right edge. Prefer its first clear slot,
-    /// then work inward from the traffic lights. A nil result leaves the toolbar clear.
-    static func inset(side: CGFloat, width: CGFloat,
+    /// Distances are measured from the right edge. Look first at the
+    /// preferred end, as far as the middle of the title bar, then across the
+    /// rest from the other end. A nil result leaves the toolbar clear.
+    ///
+    /// - Parameter leftClear: how far from the left edge the badge must
+    ///   start, to keep clear of the traffic lights: see `leftClear(zoomRight:)`.
+    static func inset(side: CGFloat, width: CGFloat, prefer: BadgeSide = .right,
+                      leftClear: CGFloat = leftExclusion,
                       probe: (CGFloat, CGFloat) -> Probe) -> CGFloat? {
-        guard side > 0, width >= leftExclusion + side + margin else { return nil }
-        let last = Int(((width - leftExclusion - side - margin) / step).rounded(.down))
-        let rightLimit = min(width / 2, 400)
-        let rightEnd = min(last, Int(((rightLimit - side - margin) / step).rounded(.down)))
+        guard side > 0, width >= leftClear + side + margin else { return nil }
+        let last = Int(((width - leftClear - side - margin) / step).rounded(.down))
+        let endLimit = min(width / 2, 400)
+        let rightEnd = min(last, Int(((endLimit - side - margin) / step).rounded(.down)))
+        let leftEnd = max(0, Int(((width - endLimit - margin) / step).rounded(.up)))
 
         // Check the middle line at four-point intervals and both ends of
         // the upper and lower edges to catch controls off the middle line.
@@ -58,6 +64,7 @@ nonisolated enum TitleBarSlot {
         var memo: [Sample: Probe] = [:]
         var appFailed = false
         var firstUnsearched = 0
+        var lastUnsearched = last
 
         func scan(from start: Int, through end: Int, fromRight: Bool, limit: Int) -> CGFloat? {
             let row = fromRight ? Array(across.reversed()) : across
@@ -97,6 +104,7 @@ nonisolated enum TitleBarSlot {
                         // usually the traffic lights: leave a gap like theirs
                         // rather than butting up against the zoom button.
                         index = Int(((point.x - leftGap - side - margin) / step).rounded(.down))
+                        lastUnsearched = index
                     }
                     continue candidates
                 }
@@ -105,11 +113,30 @@ nonisolated enum TitleBarSlot {
             return nil
         }
 
-        if let right = scan(from: 0, through: rightEnd, fromRight: true, limit: maxProbes / 2) {
-            return right
+        switch prefer {
+        case .right:
+            if let right = scan(from: 0, through: rightEnd, fromRight: true, limit: maxProbes / 2) {
+                return right
+            }
+            guard !appFailed else { return nil }
+            return scan(from: last, through: firstUnsearched, fromRight: false, limit: maxProbes)
+        case .left:
+            if let left = scan(from: last, through: leftEnd, fromRight: false, limit: maxProbes / 2) {
+                return left
+            }
+            guard !appFailed else { return nil }
+            return scan(from: 0, through: lastUnsearched, fromRight: true, limit: maxProbes)
         }
-        guard !appFailed else { return nil }
-        return scan(from: last, through: firstUnsearched, fromRight: false, limit: maxProbes)
+    }
+
+    /// How far from the window's left edge a badge must start: `leftGap`
+    /// past the zoom button, whose right edge is `zoomRight` in from the
+    /// left. Toolbar windows space their traffic lights wider than plain
+    /// ones. Never nearer than `leftExclusion`, and an edge reported
+    /// somewhere odd is ignored.
+    static func leftClear(zoomRight: CGFloat?) -> CGFloat {
+        guard let zoomRight, zoomRight.isFinite, zoomRight > 20, zoomRight < 140 else { return leftExclusion }
+        return max(leftExclusion, zoomRight + leftGap)
     }
 
     /// How far a control may be from the badge's side and still count as
@@ -158,6 +185,9 @@ final class TitleBarSlotFinder {
         /// that control rather than the close button, as some apps draw
         /// their toolbar lower than the traffic lights.
         let besideTop: CGFloat?
+        /// Where the badge may start from the left edge, past the traffic
+        /// lights. Found with the close button (`topFound`).
+        let leftClear: CGFloat
         /// The app named a control the first time it was asked at this size
         /// and answered every question: the spot is final.
         let sure: Bool
@@ -185,12 +215,14 @@ final class TitleBarSlotFinder {
         /// When the window first left the measured size, if it has.
         var driftSince: TimeInterval?
 
-        init(size: CGSize, right: CGFloat?, top: CGFloat = BadgeSpot.corner.top, besideTop: CGFloat? = nil, sure: Bool, known: Set<Int> = [], grew: Bool = false,
+        init(size: CGSize, right: CGFloat?, top: CGFloat = BadgeSpot.corner.top, besideTop: CGFloat? = nil,
+             leftClear: CGFloat = TitleBarSlot.leftExclusion, sure: Bool, known: Set<Int> = [], grew: Bool = false,
              probed: Bool = true, topFound: Bool = true, tries: Int, at now: TimeInterval) {
             self.size = size
             self.right = right
             self.top = top
             self.besideTop = besideTop
+            self.leftClear = leftClear
             self.sure = sure
             self.known = known
             self.grew = grew
@@ -255,6 +287,12 @@ final class TitleBarSlotFinder {
     /// Distances set per app in Settings, by bundle identifier: see
     /// `BadgeOffsets`. An app with one is never searched.
     var offsets: [String: Double] = [:]
+
+    /// The end of the title bar to look at first. Every answer so far was
+    /// found looking from the other end, so changing it forgets them.
+    var side: BadgeSide = .default {
+        didSet { if side != oldValue { cache.removeAll() } }
+    }
     private var bundleIDs: [pid_t: String] = [:]
 
     /// An app's bundle identifier, or "" if it has none.
@@ -375,7 +413,7 @@ final class TitleBarSlotFinder {
         // search is to be done, or no longer needed. No tries yet, so the
         // next answer counts as a first one.
         if let o = old, o.probed != (offset == nil) {
-            old = Entry(size: o.size, right: nil, top: o.top, sure: false, probed: offset == nil,
+            old = Entry(size: o.size, right: nil, top: o.top, leftClear: o.leftClear, sure: false, probed: offset == nil,
                         topFound: o.topFound, tries: 0, at: 0)
         }
         old?.see(frame.size, at: now)
@@ -384,10 +422,10 @@ final class TitleBarSlotFinder {
             let previous = old.flatMap { $0.size == frame.size ? $0 : nil }
             let earlier = previous.flatMap { $0.tries > 0 ? $0 : nil }
             let tries = (earlier?.tries ?? 0) + 1
-            let knownTop = previous.flatMap { $0.topFound ? $0.top : nil }
-            let (right, top, besideTop, found, failed, topFound, toolbarGap) = measure(
+            let knownButtons = previous.flatMap { $0.topFound ? (top: $0.top, leftClear: $0.leftClear) : nil }
+            let (right, top, besideTop, leftClear, found, failed, topFound, toolbarGap) = measure(
                 pid: pid, windowID: windowID, frame: frame, side: side,
-                known: earlier?.known ?? [], top: knownTop, probing: offset == nil, attempt: tries)
+                known: earlier?.known ?? [], buttons: knownButtons, probing: offset == nil, attempt: tries)
             let finished = ProcessInfo.processInfo.systemUptime
             if offset == nil {
                 let merged = Self.merge(found: found, failed: failed, earlier: earlier?.known)
@@ -396,7 +434,8 @@ final class TitleBarSlotFinder {
                 // A later try skips the points already known to be taken, so
                 // it cannot see the control beside the badge again.
                 let beside = besideTop ?? (right == earlier?.right ? earlier?.besideTop : nil)
-                entry = Entry(size: frame.size, right: right, top: top, besideTop: beside, sure: settled, known: merged.known,
+                entry = Entry(size: frame.size, right: right, top: top, besideTop: beside, leftClear: leftClear,
+                              sure: settled, known: merged.known,
                               grew: merged.grew, topFound: topFound, tries: tries, at: finished)
                 let id = bundleID(of: pid)
                 if let right, !merged.known.isEmpty, !id.isEmpty {
@@ -404,7 +443,7 @@ final class TitleBarSlotFinder {
                 }
             } else {
                 // Only the height to find: done once it is found.
-                entry = Entry(size: frame.size, right: nil, top: top, sure: topFound, probed: false,
+                entry = Entry(size: frame.size, right: nil, top: top, leftClear: leftClear, sure: topFound, probed: false,
                               topFound: topFound, tries: tries, at: finished)
             }
             if old == nil, cache.count >= Self.capacity,
@@ -436,14 +475,18 @@ final class TitleBarSlotFinder {
     /// failed to answer.
     ///
     /// - Parameters:
-    ///   - top: the height found by an earlier try at the same size, which
-    ///     cannot have changed, so it is not asked for again.
+    ///   - buttons: the height and left clearance found by an earlier try at
+    ///     the same size, which cannot have changed, so they are not asked
+    ///     for again.
     ///   - probing: false to find only the height, for an app with a
     ///     distance of its own.
     private func measure(pid: pid_t, windowID: UInt32, frame: NSRect, side: CGFloat,
-                         known: Set<Int>, top knownTop: CGFloat?, probing: Bool,
-                         attempt: Int) -> (right: CGFloat?, top: CGFloat, besideTop: CGFloat?, found: Set<Int>, failed: Bool, topFound: Bool, toolbarGap: Bool) {
-        guard let primary = NSScreen.screens.first else { return (nil, BadgeSpot.corner.top, nil, [], true, false, false) }
+                         known: Set<Int>, buttons: (top: CGFloat, leftClear: CGFloat)?, probing: Bool,
+                         attempt: Int) -> (right: CGFloat?, top: CGFloat, besideTop: CGFloat?, leftClear: CGFloat,
+                                           found: Set<Int>, failed: Bool, topFound: Bool, toolbarGap: Bool) {
+        guard let primary = NSScreen.screens.first else {
+            return (nil, BadgeSpot.corner.top, nil, TitleBarSlot.leftExclusion, [], true, false, false)
+        }
         let app = AXUIElementCreateApplication(pid)
         // Accessibility positions are top-left based, from the primary screen.
         let windowTop = primary.frame.height - frame.maxY
@@ -451,17 +494,19 @@ final class TitleBarSlotFinder {
         // Line the badge up with the close button. Its middle is the line a
         // title bar's contents are centred on, however tall the bar is: a plain
         // title bar, a tall unified toolbar, a browser's tab strip.
-        var top = knownTop ?? BadgeSpot.corner.top
-        var topFound = knownTop != nil
+        var top = buttons?.top ?? BadgeSpot.corner.top
+        var leftClear = buttons?.leftClear ?? TitleBarSlot.leftExclusion
+        var topFound = buttons != nil
         let deadline = ProcessInfo.processInfo.systemUptime + Self.budget
-        if knownTop == nil,
-           let mid = Self.closeButtonMidY(windowID: windowID, app: app, deadline: deadline) {
-            top = BadgeSpot.top(centredOn: mid - windowTop, side: side)
+        if buttons == nil,
+           let found = Self.windowButtons(windowID: windowID, app: app, deadline: deadline) {
+            top = BadgeSpot.top(centredOn: found.closeMidY - windowTop, side: side)
+            leftClear = TitleBarSlot.leftClear(zoomRight: found.zoomMaxX.map { $0 - frame.minX })
             topFound = true
         }
         guard probing else {
             wplog("titlebar slot wid=\(windowID) pid=\(pid) try=\(attempt) top=\(Int(top)) found=\(topFound) distance set for the app")
-            return (nil, top, nil, [], false, topFound, false)
+            return (nil, top, nil, leftClear, [], false, topFound, false)
         }
         var log: [String] = []
         var failed = false
@@ -475,7 +520,7 @@ final class TitleBarSlotFinder {
         var controlAt: [Int: AXUIElement] = [:]
         var toolbar: AXUIElement?
 
-        let inset = TitleBarSlot.inset(side: side, width: frame.width) { fromRight, verticalDelta in
+        let inset = TitleBarSlot.inset(side: side, width: frame.width, prefer: self.side, leftClear: leftClear) { fromRight, verticalDelta in
             // Previous answers are deliberately conservative across rows: a
             // point once identified as occupied stays occupied for this size.
             let distance = Int(fromRight)
@@ -538,13 +583,16 @@ final class TitleBarSlotFinder {
            let control = controlAt[near], let box = Self.frame(of: control, deadline: deadline) {
             besideTop = BadgeSpot.top(beside: box.minY - windowTop, height: box.height, side: side)
         }
-        wplog("titlebar slot wid=\(windowID) pid=\(pid) try=\(attempt) width=\(Int(frame.width)) top=\(Int(top)) beside=\(besideTop.map { "\(Int($0))" } ?? "none") inset=\(inset.map { "\(Int($0))" } ?? "none") failed=\(failed) known=\(known.sorted()) taken=[\(log.joined(separator: " "))] free=[\(seen.sorted().joined(separator: " "))]")
+        wplog("titlebar slot wid=\(windowID) pid=\(pid) try=\(attempt) width=\(Int(frame.width)) top=\(Int(top)) left=\(Int(leftClear)) beside=\(besideTop.map { "\(Int($0))" } ?? "none") inset=\(inset.map { "\(Int($0))" } ?? "none") failed=\(failed) known=\(known.sorted()) taken=[\(log.joined(separator: " "))] free=[\(seen.sorted().joined(separator: " "))]")
         let toolbarGap = inset != nil && !failed && seen == [kAXToolbarRole]
-        return (inset, top, besideTop, found, failed, topFound, toolbarGap)
+        return (inset, top, besideTop, leftClear, found, failed, topFound, toolbarGap)
     }
 
-    /// The vertical middle of a window's close button, in screen coordinates.
-    private static func closeButtonMidY(windowID: UInt32, app: AXUIElement, deadline: TimeInterval) -> CGFloat? {
+    /// The vertical middle of a window's close button and the right edge of
+    /// its zoom button, in screen coordinates. The zoom button is optional:
+    /// some windows have none.
+    private static func windowButtons(windowID: UInt32, app: AXUIElement,
+                                      deadline: TimeInterval) -> (closeMidY: CGFloat, zoomMaxX: CGFloat?)? {
         // Only the height depends on the close button. A busy app or a long
         // window list must still leave Perch responsive.
         guard let window = axWindow(windowID, app: app, deadline: deadline) else { return nil }
@@ -556,7 +604,11 @@ final class TitleBarSlotFinder {
             wplog("titlebar close button wid=\(windowID): button err \(buttonError.rawValue)")
             return nil
         }
-        return f.midY
+        var zoom: AnyObject?
+        guard setTimeout(window, before: deadline),
+              AXUIElementCopyAttributeValue(window, kAXZoomButtonAttribute as CFString, &zoom) == .success,
+              let zoomButton = WindowLevelManager.element(from: zoom) else { return (f.midY, nil) }
+        return (f.midY, frame(of: zoomButton, deadline: deadline)?.maxX)
     }
 
     /// The app's Accessibility element for a window. Most apps list it among
@@ -682,6 +734,29 @@ final class TitleBarSlotFinder {
         }
         for el in passed { memo[el] = answer }
         return answer
+    }
+}
+
+/// Which end of the title bar the perch button looks for room at first,
+/// chosen in Settings. The other end is still tried when the first is full.
+nonisolated enum BadgeSide: String, CaseIterable, Sendable {
+    /// The top-right corner, clear of the window's own buttons there.
+    case right
+    /// Beside the traffic lights, where most title bars have nothing else.
+    case left
+
+    static let key = "badgeSide"
+    static let `default`: BadgeSide = .right
+
+    static func stored(in defaults: UserDefaults) -> BadgeSide {
+        defaults.string(forKey: key).flatMap(BadgeSide.init(rawValue:)) ?? .default
+    }
+
+    var title: String {
+        switch self {
+        case .right: "At the right"
+        case .left: "At the left"
+        }
     }
 }
 
