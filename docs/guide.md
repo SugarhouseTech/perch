@@ -76,9 +76,11 @@ the front, even with the menu bar and Dock icons hidden.
 
 [See General and Updates in the direct download](images/settings.png).
 
-- **Perching**: the shortcut; the perch and unperch buttons; and whether an
-  unperched window is brought to the front (**Leave it there**) or left
-  where it was (**Hide it**).
+- **Perching**: the shortcut; the perch and unperch buttons, and whether
+  they go **At the right** of the title bar or **At the left**, beside the
+  window's own buttons (the other side is used when there's no room); and
+  whether an unperched window is brought to the front (**Leave it there**)
+  or left where it was (**Hide it**).
 - **Perched Windows**: clicking and scrolling without switching, and
   whether perched windows show on every desktop.
 - **General** includes **Open at login**. Perch enables it on a new install
