@@ -139,6 +139,14 @@ nonisolated enum TitleBarSlot {
         return max(leftExclusion, zoomRight + leftGap)
     }
 
+    /// Whether an element with no press action is still a button: a small
+    /// image or group with a label, as SwiftUI makes of a tappable icon
+    /// (Superwhisper's search). Unlabelled ones are decoration.
+    static func looksLikeIconButton(role: String, label: String, size: CGSize) -> Bool {
+        guard role == kAXImageRole || role == kAXGroupRole, !label.isEmpty else { return false }
+        return size.width > 0 && size.width <= 44 && size.height > 0 && size.height <= 44
+    }
+
     /// How far a control may be from the badge's side and still count as
     /// the one it sits beside.
     static let besideGap: CGFloat = 12
@@ -651,6 +659,19 @@ final class TitleBarSlotFinder {
         return CGRect(origin: p, size: s)
     }
 
+    /// An element's description, or failing that its title.
+    private static func label(of element: AXUIElement, deadline: TimeInterval) -> String? {
+        for attribute in [kAXDescriptionAttribute, kAXTitleAttribute] {
+            var value: AnyObject?
+            guard setTimeout(element, before: deadline) else { return nil }
+            if AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
+               let text = value as? String, !text.isEmpty {
+                return text
+            }
+        }
+        return nil
+    }
+
     /// What a hit turned out to be: the answer, the role to log, and the
     /// element itself when it is a control or a toolbar.
     private typealias Classified = (probe: TitleBarSlot.Probe, role: String, element: AXUIElement?)
@@ -713,6 +734,13 @@ final class TitleBarSlotFinder {
             if actionError != .success && actionError != .attributeUnsupported && actionError != .noValue {
                 answer = ProcessInfo.processInfo.systemUptime >= deadline
                     ? (.failed, "budget", nil) : (.failed, "\(role)-actions", nil)
+                break walk
+            }
+            if role == kAXImageRole || role == kAXGroupRole,
+               let label = label(of: el, deadline: deadline), !label.isEmpty,
+               let box = frame(of: el, deadline: deadline),
+               TitleBarSlot.looksLikeIconButton(role: role, label: label, size: box.size) {
+                answer = (.taken, "\(role)+label", el)
                 break walk
             }
             if role == "AXWebArea" {

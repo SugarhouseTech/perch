@@ -279,6 +279,24 @@ final class TitleBarRecheckTests: XCTestCase {
     }
 }
 
+@Suite struct IconButtonTests {
+    @Test(arguments: [
+        // Superwhisper's search: a tappable image labelled "Search", in a
+        // group with the same label, neither offering a press action.
+        ("AXImage", "Search", CGSize(width: 28, height: 28), true),
+        ("AXGroup", "Search", CGSize(width: 28, height: 28), true),
+        // Unlabelled decoration, a big picture, a whole labelled pane.
+        ("AXImage", "", CGSize(width: 28, height: 28), false),
+        ("AXImage", "Cover art", CGSize(width: 300, height: 300), false),
+        ("AXGroup", "Sidebar", CGSize(width: 200, height: 700), false),
+        // Other roles are judged elsewhere.
+        ("AXStaticText", "Dictations", CGSize(width: 80, height: 18), false),
+    ])
+    func labelledIconsCountAsButtons(role: String, label: String, size: CGSize, expected: Bool) {
+        #expect(TitleBarSlot.looksLikeIconButton(role: role, label: label, size: size) == expected)
+    }
+}
+
 @Suite struct NeighbourTests {
     @Test(arguments: [
         // Badge 200–222 from the right edge, a pill ending at 196: beside it.
