@@ -70,6 +70,18 @@ final class BadgeSpotTests: XCTestCase {
         XCTAssertEqual(BadgeSpot.top(centredOn: .nan, side: 22), BadgeSpot.corner.top)
     }
 
+    func testBadgeLinesUpWithTheControlBesideIt() {
+        // A 36pt pill 9pt down, below a traffic-light line 16pt down.
+        XCTAssertEqual(BadgeSpot.top(beside: 9, height: 36, side: 22), 16)
+        // Something too tall or too far down is not a toolbar button.
+        XCTAssertNil(BadgeSpot.top(beside: 0, height: 300, side: 22))
+        XCTAssertNil(BadgeSpot.top(beside: 60, height: 20, side: 22))
+        XCTAssertNil(BadgeSpot.top(beside: 4, height: 6, side: 22))
+        // Finder's 52pt unified toolbar: too tall for a button, fine as a band.
+        XCTAssertNil(BadgeSpot.top(beside: 0, height: 52, side: 22))
+        XCTAssertEqual(BadgeSpot.top(beside: 0, height: 52, side: 22, maxHeight: 64), 15)
+    }
+
 }
 
 /// When a remembered title-bar answer is asked again.
@@ -207,6 +219,38 @@ final class TitleBarRecheckTests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(b - a, min(Finder.settle, Finder.recheckDelay(afterTries: 1)) - 1e-9)
             }
         }
+    }
+}
+
+@Suite struct NeighbourTests {
+    @Test(arguments: [
+        // Badge 200–222 from the right edge, a pill ending at 196: beside it.
+        ([30, 54, 196], 196 as Int?),
+        // Next to the traffic lights, on the left of the badge.
+        ([226, 300], 226),
+        // The nearer of controls on both sides.
+        ([190, 224], 224),
+        // Nothing within the gap: stays on the close button's line.
+        ([30, 150], nil),
+        ([], nil),
+    ])
+    func picksTheNearestControl(controls: [Int], expected: Int?) {
+        #expect(TitleBarSlot.neighbour(of: 200, side: 22, controls: controls) == expected)
+    }
+
+    @Test func busyAppIsAskedAgainForTheCloseButton() {
+        typealias F = TitleBarSlotFinder
+        #expect(F.settled(sure: true, firstTry: true, toolbarGap: false, topFound: true))
+        #expect(!F.settled(sure: true, firstTry: true, toolbarGap: false, topFound: false))
+        #expect(!F.settled(sure: false, firstTry: true, toolbarGap: true, topFound: false))
+        #expect(F.settled(sure: false, firstTry: true, toolbarGap: true, topFound: true))
+    }
+
+    @Test func besideTopAppliesOnlyToAutomaticPlacement() {
+        let entry = TitleBarSlotFinder.Entry(size: CGSize(width: 1200, height: 600), right: 200,
+                                             top: 5, besideTop: 16, sure: true, tries: 1, at: 0)
+        #expect(entry.spot(offset: nil, width: 1200, side: 22) == BadgeSpot(right: 200, top: 16))
+        #expect(entry.spot(offset: 90, width: 1200, side: 22) == BadgeSpot(right: 90, top: 5))
     }
 }
 

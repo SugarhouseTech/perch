@@ -105,6 +105,22 @@ nonisolated enum TitleBarSlot {
         guard !appFailed else { return nil }
         return scan(from: last, through: firstUnsearched, fromRight: false, limit: maxProbes)
     }
+
+    /// How far a control may be from the badge's side and still count as
+    /// the one it sits beside.
+    static let besideGap: CGFloat = 12
+
+    /// Of the points a control was found under, as distances from the right
+    /// edge, the one nearest either side of a badge at `inset`, if any is
+    /// close enough for the badge to read as sitting beside it.
+    static func neighbour(of inset: CGFloat, side: CGFloat, controls: some Collection<Int>) -> Int? {
+        let gaps = controls.compactMap { distance -> (Int, CGFloat)? in
+            let d = CGFloat(distance)
+            let gap = d < inset ? inset - d : d - inset - side
+            return gap >= 0 && gap <= besideGap ? (distance, gap) : nil
+        }
+        return gaps.min { $0.1 < $1.1 }?.0
+    }
 }
 
 /// Finds and remembers a clear spot for the badge on each window, asking the
@@ -132,6 +148,10 @@ final class TitleBarSlotFinder {
         let size: CGSize
         let right: CGFloat?
         let top: CGFloat
+        /// The badge's top edge when it sits beside a control: lined up with
+        /// that control rather than the close button, as some apps draw
+        /// their toolbar lower than the traffic lights.
+        let besideTop: CGFloat?
         /// The app named a control the first time it was asked at this size
         /// and answered every question: the spot is final.
         let sure: Bool
@@ -159,11 +179,12 @@ final class TitleBarSlotFinder {
         /// When the window first left the measured size, if it has.
         var driftSince: TimeInterval?
 
-        init(size: CGSize, right: CGFloat?, top: CGFloat = BadgeSpot.corner.top, sure: Bool, known: Set<Int> = [], grew: Bool = false,
+        init(size: CGSize, right: CGFloat?, top: CGFloat = BadgeSpot.corner.top, besideTop: CGFloat? = nil, sure: Bool, known: Set<Int> = [], grew: Bool = false,
              probed: Bool = true, topFound: Bool = true, tries: Int, at now: TimeInterval) {
             self.size = size
             self.right = right
             self.top = top
+            self.besideTop = besideTop
             self.sure = sure
             self.known = known
             self.grew = grew
@@ -183,7 +204,7 @@ final class TitleBarSlotFinder {
                 return BadgeSpot(right: BadgeOffsets.clamped(offset, width: width, side: side), top: top)
             }
             guard probed, let right, right + side <= width - TitleBarSlot.leftExclusion else { return nil }
-            return BadgeSpot(right: right, top: top)
+            return BadgeSpot(right: right, top: besideTop ?? top)
         }
 
         /// Note the window's current size.
@@ -316,6 +337,13 @@ final class TitleBarSlotFinder {
         return (false, earlier.union(found), !found.isSubset(of: earlier))
     }
 
+    /// Whether an answer is final. An app too busy to say where its close
+    /// button is gets asked again, rather than keeping the fallback height
+    /// for good: Finder, busy for a moment, put the badge above its toolbar.
+    nonisolated static func settled(sure: Bool, firstTry: Bool, toolbarGap: Bool, topFound: Bool) -> Bool {
+        topFound && (sure || (firstTry && toolbarGap))
+    }
+
     /// Whether the answer will change by itself soon, so it is worth checking
     /// again shortly even if nothing else happens.
     nonisolated static func nextMeasurement(for entry: Entry, now: TimeInterval, dragging: Bool) -> TimeInterval? {
@@ -351,14 +379,18 @@ final class TitleBarSlotFinder {
             let earlier = previous.flatMap { $0.tries > 0 ? $0 : nil }
             let tries = (earlier?.tries ?? 0) + 1
             let knownTop = previous.flatMap { $0.topFound ? $0.top : nil }
-            let (right, top, found, failed, topFound, toolbarGap) = measure(
+            let (right, top, besideTop, found, failed, topFound, toolbarGap) = measure(
                 pid: pid, windowID: windowID, frame: frame, side: side,
                 known: earlier?.known ?? [], top: knownTop, probing: offset == nil, attempt: tries)
             let finished = ProcessInfo.processInfo.systemUptime
             if offset == nil {
                 let merged = Self.merge(found: found, failed: failed, earlier: earlier?.known)
-                let settled = merged.sure || (earlier == nil && toolbarGap)
-                entry = Entry(size: frame.size, right: right, top: top, sure: settled, known: merged.known,
+                let settled = Self.settled(sure: merged.sure, firstTry: earlier == nil,
+                                           toolbarGap: toolbarGap, topFound: topFound)
+                // A later try skips the points already known to be taken, so
+                // it cannot see the control beside the badge again.
+                let beside = besideTop ?? (right == earlier?.right ? earlier?.besideTop : nil)
+                entry = Entry(size: frame.size, right: right, top: top, besideTop: beside, sure: settled, known: merged.known,
                               grew: merged.grew, topFound: topFound, tries: tries, at: finished)
                 let id = bundleID(of: pid)
                 if let right, !merged.known.isEmpty, !id.isEmpty {
@@ -404,8 +436,8 @@ final class TitleBarSlotFinder {
     ///     distance of its own.
     private func measure(pid: pid_t, windowID: UInt32, frame: NSRect, side: CGFloat,
                          known: Set<Int>, top knownTop: CGFloat?, probing: Bool,
-                         attempt: Int) -> (right: CGFloat?, top: CGFloat, found: Set<Int>, failed: Bool, topFound: Bool, toolbarGap: Bool) {
-        guard let primary = NSScreen.screens.first else { return (nil, BadgeSpot.corner.top, [], true, false, false) }
+                         attempt: Int) -> (right: CGFloat?, top: CGFloat, besideTop: CGFloat?, found: Set<Int>, failed: Bool, topFound: Bool, toolbarGap: Bool) {
+        guard let primary = NSScreen.screens.first else { return (nil, BadgeSpot.corner.top, nil, [], true, false, false) }
         let app = AXUIElementCreateApplication(pid)
         // Accessibility positions are top-left based, from the primary screen.
         let windowTop = primary.frame.height - frame.maxY
@@ -423,7 +455,7 @@ final class TitleBarSlotFinder {
         }
         guard probing else {
             wplog("titlebar slot wid=\(windowID) pid=\(pid) try=\(attempt) top=\(Int(top)) found=\(topFound) distance set for the app")
-            return (nil, top, [], false, topFound, false)
+            return (nil, top, nil, [], false, topFound, false)
         }
         var log: [String] = []
         var failed = false
@@ -432,7 +464,10 @@ final class TitleBarSlotFinder {
         // Neighbouring points mostly land on the same element, or on children
         // of the same toolbar: what each element turned out to be is kept for
         // the rest of this measurement rather than asked again.
-        var classified: [AXUIElement: (TitleBarSlot.Probe, String)] = [:]
+        var classified: [AXUIElement: Classified] = [:]
+        // The control found under each point, to line the badge up with.
+        var controlAt: [Int: AXUIElement] = [:]
+        var toolbar: AXUIElement?
 
         let inset = TitleBarSlot.inset(side: side, width: frame.width) { fromRight, verticalDelta in
             // Previous answers are deliberately conservative across rows: a
@@ -455,12 +490,14 @@ final class TitleBarSlotFinder {
                     failed = true
                     return .unknown
                 }
-                let (probe, role) = Self.classify(hit, deadline: deadline, memo: &classified)
+                let (probe, role, element) = Self.classify(hit, deadline: deadline, memo: &classified)
                 switch probe {
                 case .free:
                     seen.insert(role)
+                    if role == kAXToolbarRole { toolbar = toolbar ?? element }
                 case .taken:
                     found.insert(distance)
+                    controlAt[distance] = element
                     log.append("\(distance):\(role)")
                 case .unknown, .failed:
                     failed = true
@@ -477,36 +514,88 @@ final class TitleBarSlotFinder {
                 return .failed
             }
         }
-        wplog("titlebar slot wid=\(windowID) pid=\(pid) try=\(attempt) width=\(Int(frame.width)) top=\(Int(top)) inset=\(inset.map { "\(Int($0))" } ?? "none") failed=\(failed) known=\(known.sorted()) taken=[\(log.joined(separator: " "))] free=[\(seen.sorted().joined(separator: " "))]")
+        // No close button to go by: centre on the toolbar the search ran
+        // into, or failing that on the control nearest the right edge, as a
+        // title bar's contents share one middle line. Only a window with
+        // neither keeps the plain title bar's height. Still not found: the
+        // close button is asked for again next time.
+        if !topFound {
+            let band = toolbar.flatMap { Self.frame(of: $0, deadline: deadline) }
+                .flatMap { BadgeSpot.top(beside: $0.minY - windowTop, height: $0.height, side: side, maxHeight: 64) }
+            let nearest = controlAt.keys.min().flatMap { controlAt[$0] }
+                .flatMap { Self.frame(of: $0, deadline: deadline) }
+                .flatMap { BadgeSpot.top(beside: $0.minY - windowTop, height: $0.height, side: side) }
+            top = band ?? nearest ?? top
+        }
+        var besideTop: CGFloat?
+        if let inset, let near = TitleBarSlot.neighbour(of: inset, side: side, controls: controlAt.keys),
+           let control = controlAt[near], let box = Self.frame(of: control, deadline: deadline) {
+            besideTop = BadgeSpot.top(beside: box.minY - windowTop, height: box.height, side: side)
+        }
+        wplog("titlebar slot wid=\(windowID) pid=\(pid) try=\(attempt) width=\(Int(frame.width)) top=\(Int(top)) beside=\(besideTop.map { "\(Int($0))" } ?? "none") inset=\(inset.map { "\(Int($0))" } ?? "none") failed=\(failed) known=\(known.sorted()) taken=[\(log.joined(separator: " "))] free=[\(seen.sorted().joined(separator: " "))]")
         let toolbarGap = inset != nil && !failed && seen == [kAXToolbarRole]
-        return (inset, top, found, failed, topFound, toolbarGap)
+        return (inset, top, besideTop, found, failed, topFound, toolbarGap)
     }
 
     /// The vertical middle of a window's close button, in screen coordinates.
     private static func closeButtonMidY(windowID: UInt32, app: AXUIElement, deadline: TimeInterval) -> CGFloat? {
         // Only the height depends on the close button. A busy app or a long
         // window list must still leave Perch responsive.
-        var list: CFArray?
-        guard setTimeout(app, before: deadline),
-              AXUIElementCopyAttributeValues(app, kAXWindowsAttribute as CFString, 0, capacity, &list) == .success,
-              let windows = list as? [AXUIElement] else { return nil }
-        for window in windows {
-            guard setTimeout(window, before: deadline) else { return nil }
-            guard WindowLevelManager.windowID(of: window) == windowID else { continue }
-            var ref: AnyObject?, pos: AnyObject?, size: AnyObject?
-            guard setTimeout(window, before: deadline),
-                  AXUIElementCopyAttributeValue(window, kAXCloseButtonAttribute as CFString, &ref) == .success,
-                  let button = WindowLevelManager.element(from: ref),
-                  setTimeout(button, before: deadline),
-                  AXUIElementCopyAttributeValue(button, kAXPositionAttribute as CFString, &pos) == .success,
-                  setTimeout(button, before: deadline),
-                  AXUIElementCopyAttributeValue(button, kAXSizeAttribute as CFString, &size) == .success,
-                  let p = WindowLevelManager.point(from: pos), let s = WindowLevelManager.size(from: size),
-                  s.height > 0 else { return nil }
-            return p.y + s.height / 2
+        guard let window = axWindow(windowID, app: app, deadline: deadline) else { return nil }
+        var ref: AnyObject?
+        guard setTimeout(window, before: deadline) else { return nil }
+        let buttonError = AXUIElementCopyAttributeValue(window, kAXCloseButtonAttribute as CFString, &ref)
+        guard buttonError == .success, let button = WindowLevelManager.element(from: ref),
+              let f = frame(of: button, deadline: deadline) else {
+            wplog("titlebar close button wid=\(windowID): button err \(buttonError.rawValue)")
+            return nil
         }
+        return f.midY
+    }
+
+    /// The app's Accessibility element for a window. Most apps list it among
+    /// their windows. Finder refuses that list a range and leaves it empty
+    /// whole, but still answers for its focused and main windows, which are
+    /// the ones a badge is placed on.
+    private static func axWindow(_ windowID: UInt32, app: AXUIElement, deadline: TimeInterval) -> AXUIElement? {
+        var list: CFArray?
+        guard setTimeout(app, before: deadline) else { return nil }
+        if AXUIElementCopyAttributeValues(app, kAXWindowsAttribute as CFString, 0, capacity, &list) == .success,
+           let windows = list as? [AXUIElement] {
+            for window in windows {
+                guard setTimeout(window, before: deadline) else { return nil }
+                if WindowLevelManager.windowID(of: window) == windowID { return window }
+            }
+        }
+        for attribute in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
+            var ref: AnyObject?
+            guard setTimeout(app, before: deadline) else { return nil }
+            if AXUIElementCopyAttributeValue(app, attribute as CFString, &ref) == .success,
+               let window = WindowLevelManager.element(from: ref),
+               setTimeout(window, before: deadline),
+               WindowLevelManager.windowID(of: window) == windowID {
+                return window
+            }
+        }
+        wplog("titlebar close button wid=\(windowID): window not found")
         return nil
     }
+
+    /// An element's frame in Accessibility's top-left screen coordinates.
+    private static func frame(of element: AXUIElement, deadline: TimeInterval) -> CGRect? {
+        var pos: AnyObject?, size: AnyObject?
+        guard setTimeout(element, before: deadline),
+              AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &pos) == .success,
+              setTimeout(element, before: deadline),
+              AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &size) == .success,
+              let p = WindowLevelManager.point(from: pos), let s = WindowLevelManager.size(from: size),
+              s.height > 0 else { return nil }
+        return CGRect(origin: p, size: s)
+    }
+
+    /// What a hit turned out to be: the answer, the role to log, and the
+    /// element itself when it is a control or a toolbar.
+    private typealias Classified = (probe: TitleBarSlot.Probe, role: String, element: AXUIElement?)
 
     /// Whether a hit element is a control, looking up through its parents, as
     /// the hit is often a button's image or label rather than the button.
@@ -514,14 +603,14 @@ final class TitleBarSlotFinder {
     /// Every element passed on the way is recorded in `memo` with the answer,
     /// and an element already there ends the walk.
     private static func classify(_ element: AXUIElement, deadline: TimeInterval,
-                                 memo: inout [AXUIElement: (TitleBarSlot.Probe, String)]) -> (TitleBarSlot.Probe, String) {
+                                 memo: inout [AXUIElement: Classified]) -> Classified {
         var current: AXUIElement? = element
         var passed: [AXUIElement] = []
-        var answer: (TitleBarSlot.Probe, String) = (.unknown, "unknown")
+        var answer: Classified = (.unknown, "unknown", nil)
         walk: for _ in 0..<5 {
             guard let el = current else { break }
             guard ProcessInfo.processInfo.systemUptime < deadline else {
-                answer = (.failed, "budget")
+                answer = (.failed, "budget", nil)
                 break
             }
             if let known = memo[el] {
@@ -532,55 +621,55 @@ final class TitleBarSlotFinder {
             // Elements an app hands back carry the default wait of several
             // seconds, not the app's.
             guard setTimeout(el, before: deadline) else {
-                answer = (.failed, "budget")
+                answer = (.failed, "budget", nil)
                 break
             }
             var roleRef: AnyObject?
             let roleError = AXUIElementCopyAttributeValue(el, kAXRoleAttribute as CFString, &roleRef)
             guard roleError == .success, let role = roleRef as? String else {
                 if ProcessInfo.processInfo.systemUptime >= deadline {
-                    answer = (.failed, "budget")
+                    answer = (.failed, "budget", nil)
                 } else if roleError == .attributeUnsupported || roleError == .noValue {
-                    answer = (.unknown, "unknown-role")
+                    answer = (.unknown, "unknown-role", nil)
                 } else {
-                    answer = (.failed, "role-err\(roleError.rawValue)")
+                    answer = (.failed, "role-err\(roleError.rawValue)", nil)
                 }
                 break
             }
-            if controls.contains(role) { answer = (.taken, role); break walk }
+            if controls.contains(role) { answer = (.taken, role, el); break walk }
             if surfaces.contains(role) {
-                answer = (.free, role)
+                answer = (.free, role, role == kAXToolbarRole ? el : nil)
                 break walk
             }
             // Custom controls can expose only a press action, even on an image.
             guard setTimeout(el, before: deadline) else {
-                answer = (.failed, "budget")
+                answer = (.failed, "budget", nil)
                 break
             }
             var actions: CFArray?
             let actionError = AXUIElementCopyActionNames(el, &actions)
             if actionError == .success, let names = actions as? [String], names.contains(kAXPressAction) {
-                answer = (.taken, "\(role)+AXPress")
+                answer = (.taken, "\(role)+AXPress", el)
                 break walk
             }
             if actionError != .success && actionError != .attributeUnsupported && actionError != .noValue {
                 answer = ProcessInfo.processInfo.systemUptime >= deadline
-                    ? (.failed, "budget") : (.failed, "\(role)-actions")
+                    ? (.failed, "budget", nil) : (.failed, "\(role)-actions", nil)
                 break walk
             }
             if role == "AXWebArea" {
-                answer = (.unknown, "AXWebArea")
+                answer = (.unknown, "AXWebArea", nil)
                 break walk
             }
             var parent: AnyObject?
             guard setTimeout(el, before: deadline) else {
-                answer = (.failed, "budget")
+                answer = (.failed, "budget", nil)
                 break
             }
             let parentError = AXUIElementCopyAttributeValue(el, kAXParentAttribute as CFString, &parent)
             guard parentError == .success else {
                 answer = parentError == .attributeUnsupported || parentError == .noValue
-                    ? (.unknown, "\(role)-parent") : (.failed, "\(role)-parent")
+                    ? (.unknown, "\(role)-parent", nil) : (.failed, "\(role)-parent", nil)
                 break
             }
             current = WindowLevelManager.element(from: parent)
@@ -597,7 +686,8 @@ nonisolated struct BadgeSpot: Equatable {
     /// Distance from the window's top edge to the badge's top edge.
     var top: CGFloat
 
-    /// The top-right corner, for a window that cannot be asked.
+    /// The top-right corner, for a window that cannot be asked and shows no
+    /// toolbar: centred 15pt down, where a plain title bar's close button sits.
     static let corner = BadgeSpot(right: TitleBarSlot.margin, top: 4)
 
     /// The badge's top edge for its middle to sit `mid` below the window's
@@ -605,6 +695,17 @@ nonisolated struct BadgeSpot: Equatable {
     /// the title bar region rather than following it down the window.
     static func top(centredOn mid: CGFloat, side: CGFloat) -> CGFloat {
         guard mid.isFinite, mid > side / 2, mid < 48 else { return corner.top }
+        return (mid - side / 2).rounded()
+    }
+
+    /// The badge's top edge for its middle to line up with a control beside
+    /// it, or with a toolbar, `controlTop` below the window's top edge. Nil
+    /// for something taller than `maxHeight`, such as a whole web view.
+    static func top(beside controlTop: CGFloat, height: CGFloat, side: CGFloat,
+                    maxHeight: CGFloat = 44) -> CGFloat? {
+        guard height >= side / 2, height <= maxHeight else { return nil }
+        let mid = controlTop + height / 2
+        guard mid.isFinite, mid > side / 2, mid < 48 else { return nil }
         return (mid - side / 2).rounded()
     }
 
