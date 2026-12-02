@@ -29,6 +29,9 @@ nonisolated enum TitleBarSlot {
     static let step: CGFloat = 4
     /// Keep badges clear of the traffic-light buttons at the left edge.
     static let leftExclusion: CGFloat = 72
+    /// Clear space between the badge and a control to its left: about the
+    /// space between the traffic lights themselves.
+    static let leftGap: CGFloat = 12
     /// Never ask more than this many points about one window, across all rows.
     static let maxProbes = 64
 
@@ -90,7 +93,10 @@ nonisolated enum TitleBarSlot {
                         index = Int(((point.x - margin) / step).rounded(.down)) + 1
                         firstUnsearched = index
                     } else {
-                        index = Int(((point.x - side - margin) / step).rounded(.up)) - 1
+                        // Coming in from the left, the control passed is
+                        // usually the traffic lights: leave a gap like theirs
+                        // rather than butting up against the zoom button.
+                        index = Int(((point.x - leftGap - side - margin) / step).rounded(.down))
                     }
                     continue candidates
                 }

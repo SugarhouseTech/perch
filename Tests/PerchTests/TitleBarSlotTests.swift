@@ -35,6 +35,15 @@ final class TitleBarSlotTests: XCTestCase {
         XCTAssertNil(TitleBarSlot.inset(side: 22, width: 300, probe: bar(0...300)))
     }
 
+    func testBadgeBesideTheTrafficLightsKeepsClearOfThem() {
+        // Finder: the right half is all toolbar, and the traffic lights reach
+        // 80pt in from the left of a 920pt window, 840pt from the right.
+        let inset = TitleBarSlot.inset(side: 22, width: 920, probe: bar(0...400, 840...920))
+        let gap = 840 - (inset! + 22)
+        XCTAssertGreaterThanOrEqual(gap, TitleBarSlot.leftGap)
+        XCTAssertLessThan(gap, TitleBarSlot.leftGap + TitleBarSlot.step)
+    }
+
     func testAnAppThatDoesNotAnswerReturnsNoSlot() {
         XCTAssertNil(TitleBarSlot.inset(side: 22, width: 800) { _, _ in .failed })
     }
