@@ -32,6 +32,9 @@ nonisolated enum LicenseState: Equatable, Sendable {
 nonisolated struct LicenseActivation: Codable, Equatable, Sendable {
     let key: String
     let activationID: String
+    /// Who the key belongs to, shown in Settings with thanks. Optional: keys
+    /// activated before it was kept have none until it is looked up.
+    var email: String? = nil
 }
 
 /// Why a key was not accepted, worded for the person who typed it.
@@ -111,7 +114,8 @@ nonisolated enum LicensePolicy {
             guard reply.licenseKey.organizationID == organizationID,
                   reply.licenseKey.benefitID == benefitID else { return .failure(.wrongProduct) }
             return .success(LicenseActivation(
-                key: key.trimmingCharacters(in: .whitespacesAndNewlines), activationID: reply.id))
+                key: key.trimmingCharacters(in: .whitespacesAndNewlines), activationID: reply.id,
+                email: reply.licenseKey.owner.email))
         case 404:
             return .failure(.notFound)
         case 403:
@@ -139,10 +143,33 @@ nonisolated enum LicensePolicy {
         struct Key: Decodable {
             let organizationID: String
             let benefitID: String
+            let customer: Person?
+            let member: Person?
             enum CodingKeys: String, CodingKey {
                 case organizationID = "organization_id"
                 case benefitID = "benefit_id"
+                case customer, member
             }
+            var owner: Owner { Owner(customer: customer, member: member) }
         }
+    }
+
+    /// The email on a key: the seat's member if a team bought it, otherwise
+    /// the customer who bought it.
+    struct Owner: Decodable {
+        let customer: Person?
+        let member: Person?
+        var email: String? {
+            [member?.email, customer?.email].compactMap { $0 }
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty }
+        }
+    }
+
+    struct Person: Decodable { let email: String? }
+
+    /// The email on a key, from Polar's answer to validating it, for a key
+    /// activated before its email was kept. Nil if the answer has none.
+    static func email(fromValidated data: Data) -> String? {
+        (try? JSONDecoder().decode(Owner.self, from: data))?.email
     }
 }

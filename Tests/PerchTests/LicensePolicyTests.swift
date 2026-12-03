@@ -50,6 +50,34 @@ import Testing
         #expect(activate(200, activated(), key: "  K\n") == .success(LicenseActivation(key: "K", activationID: "act-1")))
     }
 
+    @Test func keepsTheEmailOnTheKeyAMemberOfATeamFirst() {
+        func activated(customer: String?, member: String?) -> Data {
+            func person(_ email: String?) -> String { email.map { #"{"id": "p", "email": "\#($0)"}"# } ?? "null" }
+            return Data("""
+            {"id": "act-1", "license_key": {"organization_id": "\(Self.org)", "benefit_id": "\(Self.benefit)",
+             "customer": \(person(customer)), "member": \(person(member))}}
+            """.utf8)
+        }
+        let bought = activate(200, activated(customer: "buyer@example.com", member: nil))
+        #expect(bought == .success(LicenseActivation(key: "K", activationID: "act-1", email: "buyer@example.com")))
+        let seat = activate(200, activated(customer: "boss@example.com", member: "me@example.com"))
+        #expect(seat == .success(LicenseActivation(key: "K", activationID: "act-1", email: "me@example.com")))
+        let blank = activate(200, activated(customer: " ", member: nil))
+        #expect(blank == .success(LicenseActivation(key: "K", activationID: "act-1")))
+    }
+
+    @Test func readsTheEmailFromAValidatedKey() {
+        let data = Data(#"{"id": "lk-1", "customer": {"id": "c-1", "email": "buyer@example.com"}, "member": null}"#.utf8)
+        #expect(LicensePolicy.email(fromValidated: data) == "buyer@example.com")
+        #expect(LicensePolicy.email(fromValidated: Data("{}".utf8)) == nil)
+        #expect(LicensePolicy.email(fromValidated: Data("<html>".utf8)) == nil)
+    }
+
+    @Test func aKeyKeptBeforeEmailsWereStillReads() throws {
+        let old = Data(#"{"key": "K", "activationID": "A"}"#.utf8)
+        #expect(try JSONDecoder().decode(LicenseActivation.self, from: old) == LicenseActivation(key: "K", activationID: "A"))
+    }
+
     @Test(arguments: [
         ("33333333-3333-4333-8333-333333333333", benefit),
         (org, "44444444-4444-4444-8444-444444444444"),
@@ -151,4 +179,3 @@ import Testing
         #expect(LicensePolicy.deactivated(status: status) == gone)
     }
 }
-

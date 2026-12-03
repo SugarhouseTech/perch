@@ -88,17 +88,47 @@ final class Licensing: ObservableObject {
     /// Gives this Mac's place back to the key, so it can be used on another.
     /// The key is forgotten here only once Polar agrees, or says it never
     /// knew this Mac.
+    ///
+    /// One at a time, kept here rather than in the view, which a change of
+    /// Settings pane throws away. The key forgotten is only the one asked
+    /// about: a key entered again meanwhile stays.
     func deactivate() async -> Bool {
-        guard let activation, let store else { return true }
+        guard !isDeactivating, let activation, let store else { return true }
+        isDeactivating = true
+        defer { isDeactivating = false }
         let body = ["key": activation.key, "organization_id": store.organizationID,
                     "activation_id": activation.activationID]
         guard let (status, _) = await Self.post("deactivate", body) else { return false }
         let gone = LicensePolicy.deactivated(status: status)
-        if gone {
+        if gone, self.activation?.activationID == activation.activationID {
             Keychain.delete()
             self.activation = nil
         }
         return gone
+    }
+
+    @Published private(set) var isDeactivating = false
+
+    /// Who the key belongs to, if known.
+    var email: String? { activation?.email }
+
+    private var lookedUpEmail = false
+
+    /// Keys activated before their email was kept have none: ask Polar once
+    /// per launch, when Settings shows it, and keep the answer with the key.
+    func lookUpEmailIfMissing() {
+        guard !lookedUpEmail, let activation, activation.email == nil, let store else { return }
+        lookedUpEmail = true
+        Task {
+            let body = ["key": activation.key, "organization_id": store.organizationID,
+                        "activation_id": activation.activationID]
+            guard let (status, data) = await Self.post("validate", body), status == 200,
+                  let email = LicensePolicy.email(fromValidated: data),
+                  self.activation == activation else { return }
+            var updated = activation
+            updated.email = email
+            if Keychain.write(updated) { self.activation = updated }
+        }
     }
 
     func openBuyPage() { if let url = store?.buyURL { NSWorkspace.shared.open(url) } }
@@ -170,12 +200,17 @@ final class Licensing: ObservableObject {
             return (try? JSONDecoder().decode(LicenseActivation.self, from: data)).map(Read.found) ?? .none
         }
 
+        /// Replaces the stored activation in place, so a failed write never
+        /// leaves the Mac with none: a key it forgot would cost a buyer one
+        /// of the key's Macs to enter again.
         static func write(_ activation: LicenseActivation) -> Bool {
             guard let data = try? JSONEncoder().encode(activation) else { return false }
-            delete()
-            var q = query
-            q[kSecValueData as String] = data
-            let status = SecItemAdd(q as CFDictionary, nil)
+            var status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+            if status == errSecItemNotFound {
+                var q = query
+                q[kSecValueData as String] = data
+                status = SecItemAdd(q as CFDictionary, nil)
+            }
             if status != errSecSuccess { wplog("license: keychain write failed (\(status))") }
             return status == errSecSuccess
         }
@@ -296,7 +331,6 @@ private struct LicenseView: View {
 struct LicenseSettingsSection: View {
     @ObservedObject private var licensing = Licensing.shared
     @State private var failed = false
-    @State private var working = false
 
     var body: some View {
         let state = licensing.state
@@ -314,14 +348,9 @@ struct LicenseSettingsSection: View {
                 Spacer()
                 if state == .licensed {
                     Button("Deactivate This Mac") {
-                        guard !working else { return }
-                        working = true
-                        Task {
-                            failed = !(await licensing.deactivate())
-                            working = false
-                        }
+                        Task { failed = !(await licensing.deactivate()) }
                     }
-                    .disabled(working)
+                    .disabled(licensing.isDeactivating)
                 } else {
                     Button("Enter Key\u{2026}") { LicenseWindow.show() }
                 }
