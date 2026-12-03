@@ -25,11 +25,18 @@ nonisolated func _AXUIElementGetWindow(_ element: AXUIElement, _ windowID: Unsaf
 /// real window (see EventForwarder), so the pinned window can be scrolled and
 /// clicked without switching apps. ⌘-click switches to the real window.
 ///
-/// Option-drag crops the overlay to part of the window (see `crop`). A cropped
-/// overlay is a small panel of its own: it can be dragged anywhere, resized by
-/// its edges to show more or less of the window, and it
-/// stays up while other windows of the same app are in use.
+/// Option-drag crops the overlay to part of the window (see `crop`), when
+/// `croppingEnabled`. A cropped overlay is a small panel of its own: it can be
+/// dragged anywhere, resized by its edges to show more or less of the window,
+/// and it stays up while other windows of the same app are in use.
 class WindowOverlay: NSPanel {
+
+    /// Cropping is turned off until it has been tested again on current
+    /// macOS; the code is kept whole. With it off, an option-press is not a
+    /// crop gesture and goes where any other press goes, and no pin is ever
+    /// cropped, so nothing below that handles a cropped pin runs. Turn it on
+    /// here, and put "Keep part of it" back in the README and guide.
+    static let croppingEnabled = false
 
     let targetWindowID: CGWindowID
     let targetPID: pid_t
@@ -620,7 +627,7 @@ class WindowOverlay: NSPanel {
     /// option-drag is no longer passed to the pinned app on macOS 26 and earlier.
     private func handleCropGesture(_ event: NSEvent) -> Bool {
         switch event.type {
-        case .leftMouseDown where event.modifierFlags.contains(.option):
+        case .leftMouseDown where Self.croppingEnabled && event.modifierFlags.contains(.option):
             selectionStart = event.locationInWindow
             showSelection(to: event.locationInWindow)
             return true

@@ -44,7 +44,7 @@ answer.
 
 | Decides | Applies it |
 |---|---|
-| `OverlayGeometry`: what a pin shows, where its panel goes, crops | `WindowOverlay` |
+| `OverlayGeometry`: what a pin shows, where its panel goes, crops (cropping is off: `WindowOverlay.croppingEnabled`) | `WindowOverlay` |
 | `StreamLifecycle`: when a pin's stream runs, retries | `WindowOverlay` |
 | `PinPolicy`: unpinning closed windows, layering on app switch | `PinnedWindowTracker` |
 | `BadgeSchedule`, `BadgeOffsets`, `TitleBarSlotFinder.merge`: pin button timing and placement | `PinBadges`, `TitleBarSlot` |

@@ -20,27 +20,8 @@ The menu lists every perched window. Choose one to unperch it, or choose
 **Unperch All**. These actions are also available while Perch is paused.
 Perch unperches closed windows by itself.
 
-A new perch appears when you switch to another app. A full-window perch
-steps aside while its source app is in front. A crop can stay visible while
-you use a different window in the same app.
-
-## Cropping
-
-Keep just part of a window in view, such as a score on a web page or the
-last lines of a log.
-
-| To | Do |
-|---|---|
-| Crop | `option`-drag across the perched window |
-| Crop again | `option`-drag inside the crop |
-| Show the whole window | `option`-click it |
-| Move it | Drag it |
-| Show more or less around it | Drag an edge or corner |
-
-A crop is a fixed area of the window. If the content scrolls, reflows or the
-window is resized, what you wanted can move out of it. Switching tabs changes
-what it shows, so to watch one tab, drag it into its own window first. A
-minimised window stops updating.
+A new perch appears when you switch to another app. A perched window steps
+aside while its source app is in front.
 
 ## Clicking and scrolling a perched window
 
@@ -53,7 +34,6 @@ the click or `command`-click gesture for your macOS version below.
 |---|---|
 | Click | Takes you to the real window |
 | Scroll vertically | Scrolls the real window, if **Scroll a perched window without switching to it** is on and the app supports it |
-| `option`-drag | Crops |
 
 Scrolling without switching is off by default on macOS 27 and later. It uses
 Accessibility, and some apps don't expose scroll controls. If Perch says
@@ -65,8 +45,7 @@ With **Click and scroll a perched window without switching to it** on (the
 default), clicks, drags and scrolling on a full-window copy go straight to
 the real window, so buttons, links and text selection work in place.
 `command`-click takes you to the real window. With it off, a plain click
-takes you there. In a crop,
-a plain click opens the real window and dragging moves the crop.
+takes you there.
 
 ## Settings
 

@@ -33,17 +33,14 @@ change that in **Settings → General**.
 
 - **Perch a window**: press `control` `command` `P`, click the robin in its
   title bar, or pick it from the menu bar icon. Do the same to unperch.
-- **Keep part of it**: `option`-drag across a perched window. `option`-click
-  to show the whole window again.
 - **Go to the real window** with a click on the perched copy on macOS 27 or
   later. On macOS 14–26, use `command`-click.
 
-When you switch to a perched window's app, the full-window copy steps
-aside, then comes back when you leave. A crop can stay visible while you
-use another window in the same app.
+When you switch to a perched window's app, the copy steps aside, then
+comes back when you leave.
 
 The [guide](docs/guide.md) covers the rest: clicking and scrolling perched
-windows, cropping, every setting, troubleshooting, and building from source.
+windows, every setting, troubleshooting, and building from source.
 
 ## Privacy
 
