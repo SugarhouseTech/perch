@@ -53,7 +53,7 @@ Open **Settings…** from the menu bar icon, or open Perch again while it is
 running. If an update window is already open, reopening Perch brings it to
 the front, even with the menu bar and Dock icons hidden.
 
-[See General and Updates in the direct download](images/settings.png).
+See the [General](images/settings.png) and [Apps](images/settings-apps.png) panes, from the direct download.
 
 The top of Settings shows the version and whose licence Perch runs under,
 with links to the Perch website, managing your licence, the source on
