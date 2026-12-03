@@ -8,3 +8,14 @@ import Testing
         #expect(PinFeedbackHUD.onScreenSeconds(for: text) == seconds)
     }
 }
+
+@Suite struct SettingsHeaderTests {
+    @Test(arguments: [
+        ("buyer@example.com" as String?, "Licensed to buyer@example.com. Thank you for supporting Perch!"),
+        (nil, "Licensed. Thank you for supporting Perch!"),
+        ("", "Licensed. Thank you for supporting Perch!"),
+    ])
+    func thanksWhoeverTheLicenceBelongsTo(email: String?, text: String) {
+        #expect(SettingsHeader.thanks(email: email) == text)
+    }
+}

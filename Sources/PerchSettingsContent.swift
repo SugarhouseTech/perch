@@ -18,6 +18,7 @@ struct PerchSettingsContent: View {
     @AppStorage(PinBadgeController.focusedKey) private var badgeFocused: Bool = true
     @AppStorage(BadgeSide.key) private var badgeSide: BadgeSide = .default
     @AppStorage(PerchPermissionActions.askedAccessibilityKey) private var askedAccessibility = false
+    @AppStorage(SettingsPane.key) private var pane: SettingsPane = .general
 
     /// Both kept current by JorvikKit — see `JorvikPermissionWatcher`. These two rows used
     /// to be read inline in `body`, so nothing ever caused them to re-render and granting
@@ -43,14 +44,56 @@ struct PerchSettingsContent: View {
         }
     }
 
+    /// Panes in a sidebar, as in System Settings, so the window stays a
+    /// settled size however many apps have settings of their own: one long
+    /// form had grown taller than the screen.
+    var body: some View {
+        VStack(spacing: 0) {
+            SettingsHeader()
+            Divider()
+            panes
+        }
+        // A settled size, as System Settings keeps: a long pane scrolls
+        // inside it. Smaller on a display without room for it.
+        .frame(minWidth: 560, idealWidth: 720, maxWidth: .infinity,
+               minHeight: 380, idealHeight: 620, maxHeight: .infinity)
+        // The Settings window is cached, so these watchers would otherwise poll
+        // for the life of the app once Settings had been opened. On the whole
+        // window, not the pane showing them, which may never be opened.
+        .jorvikPollsWhileVisible(accessibility, screenRecording)
+    }
+
+    private var panes: some View {
+        HStack(spacing: 0) {
+            List(SettingsPane.allCases, id: \.self, selection: Binding(
+                get: { pane },
+                set: { if let chosen = $0 { pane = chosen } }
+            )) { pane in
+                Label(pane.title, systemImage: pane.symbol)
+            }
+            .listStyle(.sidebar)
+            .frame(width: 170)
+            Divider()
+            Form {
+                switch pane {
+                case .general: general
+                case .apps: BadgeOffsetSettings(badgeControlsEnabled: badgePinned || badgeFocused)
+                }
+            }
+            .formStyle(.grouped)
+            // Every label and description can be selected and copied.
+            .textSelection(.enabled)
+        }
+    }
+
     // Everything below is a plain grouped form: no fonts, sizes or spacing of
     // its own. A second `Text` in a label is the row's description, which the
     // form sets in its own secondary style.
     // Ordered by how often each is likely to be wanted: pinning itself, how
-    // pins behave, then the app, permissions, and per-app fixes last.
+    // pins behave, then the app and permissions.
     // The words say what the user sees and gets, in the menu's terms: a
     // perched window is the floating copy of a window.
-    var body: some View {
+    @ViewBuilder private var general: some View {
         Section("Perching") {
             JorvikShortcutRecorder(
                 label: "Perch or unperch the window you're using",
@@ -130,9 +173,6 @@ struct PerchSettingsContent: View {
                 Button(PerchPermissionActions.accessibilityButtonTitle(hasAsked: askedAccessibility),
                        action: PerchPermissionActions.requestAccessibility)
             }
-            // The Settings window is cached, so these watchers would otherwise poll for the
-            // life of the app once Settings had been opened.
-            .jorvikPollsWhileVisible(accessibility, screenRecording)
 
             PermissionRow(title: "Screen Recording",
                           help: "Perch needs to see window contents to keep it on top.",
@@ -147,8 +187,28 @@ struct PerchSettingsContent: View {
                 }
             }
         }
+    }
+}
 
-        BadgeOffsetSettings(badgeControlsEnabled: badgePinned || badgeFocused)
+/// The panes of Settings, the last one chosen kept for next time.
+enum SettingsPane: String, CaseIterable {
+    case general
+    case apps
+
+    static let key = "settingsPane"
+
+    var title: String {
+        switch self {
+        case .general: "General"
+        case .apps: "Apps"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .general: "gearshape"
+        case .apps: "square.grid.2x2"
+        }
     }
 }
 

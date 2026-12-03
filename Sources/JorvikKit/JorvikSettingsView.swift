@@ -14,6 +14,9 @@ struct JorvikSettingsView<AppSettings: View>: View {
     /// A defaulted parameter rather than an edit, so every app that already copies
     /// this file keeps its current behaviour untouched.
     var showsLaunchAtLogin: Bool = true
+    /// Whether the app's settings go in one grouped form. False for an app
+    /// that lays out its own panes, each with a form of its own.
+    var wrapsInForm: Bool = true
     @ViewBuilder let appSettings: () -> AppSettings
 
     var body: some View {
@@ -22,43 +25,21 @@ struct JorvikSettingsView<AppSettings: View>: View {
             // title, and drawing it again inside the pane said "<App> Settings"
             // twice, one line under the other. The title bar is where macOS
             // puts it, so that is the copy that stays.
-            //
-            // The heading was also carrying the pane's top inset, so the Form
-            // takes that on below.
-            Form {
-                // App-specific settings first (if any)
+            if wrapsInForm {
+                form.modifier(FormSizing())
+            } else {
+                // Panes of its own, at a size of its own.
                 appSettings()
-
-                if showsLaunchAtLogin {
-                    Section("General") {
-                        JorvikLaunchAtLoginToggle()
-                    }
-                }
-
             }
-            .formStyle(.grouped)
-            // Every label and description can be selected and copied.
-            .textSelection(.enabled)
-            // The inset the removed heading used to provide.
-            .padding(.top, 8)
-
-            HStack {
-                Button("Quit \(appName)") {
-                    NSApp.terminate(nil)
-                }
-                Spacer()
-                Button("Done") {
-                    JorvikSettingsWindow.current?.close()
-                }
-                .keyboardShortcut(.cancelAction)
-            }
-            .padding(.horizontal, 16)
-            // Matching the bottom inset. Without a top inset the button row sits
-            // flush against the form, and a form long enough to scroll ends its
-            // visible area on a half-clipped row right against the button.
-            .padding(.top, 12)
-            .padding(.bottom, 12)
+            buttons
         }
+    }
+}
+
+/// The size of a settings window holding one form.
+private struct FormSizing: ViewModifier {
+    func body(content: Content) -> some View {
+        content
         // A floor, not a fixed size — `showWindow` sizes the window from this
         // view's `fittingSize`, so a fixed size there made the measurement a
         // constant and every settings window came out the same small pane with a
@@ -71,10 +52,50 @@ struct JorvikSettingsView<AppSettings: View>: View {
                idealWidth: JorvikSettingsMetrics.idealContentWidth,
                minHeight: JorvikSettingsMetrics.minContentSize.height)
     }
+}
+
+extension JorvikSettingsView {
+    private var form: some View {
+        Form {
+            // App-specific settings first (if any)
+            appSettings()
+
+            if showsLaunchAtLogin {
+                Section("General") {
+                    JorvikLaunchAtLoginToggle()
+                }
+            }
+        }
+        .formStyle(.grouped)
+        // Every label and description can be selected and copied.
+        .textSelection(.enabled)
+        // The inset a heading above the form used to provide.
+        .padding(.top, 8)
+    }
+
+    private var buttons: some View {
+        HStack {
+            Button("Quit \(appName)") {
+                NSApp.terminate(nil)
+            }
+            Spacer()
+            Button("Done") {
+                JorvikSettingsWindow.current?.close()
+            }
+            .keyboardShortcut(.cancelAction)
+        }
+        .padding(.horizontal, 16)
+        // Matching the bottom inset. Without a top inset the button row sits
+        // flush against the form, and a form long enough to scroll ends its
+        // visible area on a half-clipped row right against the button.
+        .padding(.top, 12)
+        .padding(.bottom, 12)
+    }
 
     static func showWindow(
         appName: String,
         showsLaunchAtLogin: Bool = true,
+        wrapsInForm: Bool = true,
         @ViewBuilder appSettings: @escaping () -> AppSettings
     ) {
         if let window = JorvikSettingsWindowCache.existingWindow {
@@ -89,6 +110,7 @@ struct JorvikSettingsView<AppSettings: View>: View {
         let view = JorvikSettingsView(
             appName: appName,
             showsLaunchAtLogin: showsLaunchAtLogin,
+            wrapsInForm: wrapsInForm,
             appSettings: appSettings
         )
         let controller = NSHostingController(rootView: view)

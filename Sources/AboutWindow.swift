@@ -32,35 +32,6 @@ private struct AboutView: View {
     @ObservedObject private var licensing = Licensing.shared
     #endif
 
-    static let website = URL(string: "https://sugarhouse.tech/products/perch/")!
-    static let source = URL(string: "https://github.com/SugarhouseTech/perch")!
-    static let windowPin = URL(string: "https://github.com/PerpetualBeta/WindowPin")!
-    static let supportAddress = "support@sugarhouse.tech"
-    static let thanksText = (try? AttributedString(markdown:
-        "Perch grew from WindowPin, by Jonathan Hollin of [Jorvik Software](https://jorviksoftware.cc/), who shared it freely.\nThank you, Jonathan.",
-        options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-        ?? AttributedString("Perch grew from WindowPin, by Jonathan Hollin of Jorvik Software, who shared it freely.\nThank you, Jonathan.")
-
-    private var version: String {
-        let info = Bundle.main.infoDictionary ?? [:]
-        let short = info["CFBundleShortVersionString"] as? String ?? "1.0"
-        guard let build = info["CFBundleVersion"] as? String, build != short else { return short }
-        return "\(short) (\(build))"
-    }
-
-    /// A support email that already says which Perch and which macOS, the
-    /// first two questions any reply would ask.
-    private var supportMail: URL {
-        let os = ProcessInfo.processInfo.operatingSystemVersion
-        var parts = URLComponents()
-        parts.scheme = "mailto"
-        parts.path = Self.supportAddress
-        parts.queryItems = [URLQueryItem(
-            name: "subject",
-            value: "Perch \(version) on macOS \(os.majorVersion).\(os.minorVersion)")]
-        return parts.url ?? URL(string: "mailto:\(Self.supportAddress)")!
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -96,7 +67,7 @@ private struct AboutView: View {
             Text("Keep any window in view.")
                 .foregroundStyle(.secondary)
             VStack(spacing: 6) {
-                Text("Version \(version)")
+                Text("Version \(PerchInfo.version)")
                     .monospacedDigit()
                 #if PERCH_DIRECT
                 // Bought or not, and how long is left: what people check here
@@ -120,15 +91,15 @@ private struct AboutView: View {
     private var links: some View {
         VStack(alignment: .leading, spacing: 10) {
             LinkRow(symbol: "globe", title: "sugarhouse.tech/products/perch") {
-                NSWorkspace.shared.open(Self.website)
+                NSWorkspace.shared.open(PerchInfo.website)
             }
-            LinkRow(symbol: "envelope", title: Self.supportAddress) {
-                NSWorkspace.shared.open(supportMail)
+            LinkRow(symbol: "envelope", title: PerchInfo.supportAddress) {
+                NSWorkspace.shared.open(PerchInfo.supportMail)
             }
             .contextMenu {
                 Button("Copy Address") {
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(Self.supportAddress, forType: .string)
+                    NSPasteboard.general.setString(PerchInfo.supportAddress, forType: .string)
                 }
             }
             #if PERCH_DIRECT
@@ -137,7 +108,7 @@ private struct AboutView: View {
             }
             #endif
             LinkRow(symbol: "chevron.left.forwardslash.chevron.right", title: "Source code, public domain") {
-                NSWorkspace.shared.open(Self.source)
+                NSWorkspace.shared.open(PerchInfo.source)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -153,13 +124,13 @@ private struct AboutView: View {
                 .foregroundStyle(.secondary)
                 .textCase(.uppercase)
                 .accessibilityAddTraits(.isHeader)
-            Text(Self.thanksText)
+            Text(PerchInfo.thanksText)
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
-            Button("WindowPin on GitHub") { NSWorkspace.shared.open(Self.windowPin) }
+            Button("WindowPin on GitHub") { NSWorkspace.shared.open(PerchInfo.windowPin) }
                 .buttonStyle(.link)
                 .font(.callout)
         }

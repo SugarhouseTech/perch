@@ -76,6 +76,13 @@ the front, even with the menu bar and Dock icons hidden.
 
 [See General and Updates in the direct download](images/settings.png).
 
+The top of Settings shows the version and whose licence Perch runs under,
+with links to the Perch website, managing your licence, the source on
+GitHub, and support (the copy button beside the address copies it). The
+sidebar has two panes: **General** and **Apps**.
+
+**General**:
+
 - **Perching**: the shortcut; the perch and unperch buttons, and whether
   they go **At the right** of the title bar or **At the left**, beside the
   window's own buttons (the other side is used when there's no room); and
@@ -98,16 +105,25 @@ the front, even with the menu bar and Dock icons hidden.
   Turn it off to review future updates before installing, or choose **Check for
   Updates** to check now.
 - **Permissions**: what's granted, with a button for what isn't.
-- **Apps**: change how Perch treats an app.
-  - **Pause Perch while this app is in front** hides perched windows and their
-    buttons on every display, stops capture, and lets the app use the perch
-    shortcut. Switch away to resume with the windows that are still open.
-  - **Ignore this app**: no buttons, and its windows can't be perched.
-  - **Button position**: for apps whose title bars Perch can't read, set
-    where the button goes. Discord and Obsidian are set up already.
-  - **Show the button only when window is perched**.
-  - Choose **Add an App** to pick a running app. Click the minus button beside
-    its name to forget its settings.
+
+**Apps**: change how Perch treats an app.
+
+- **Pause Perch while this app is in front** hides perched windows and their
+  buttons on every display, stops capture, and lets the app use the perch
+  shortcut. Switch away to resume with the windows that are still open.
+- **Ignore this app**: no buttons, and its windows can't be perched.
+- **Button position** and **Button height**: where the perch button goes.
+  Drag the button along a title bar to set these for its app, which is then
+  listed here. It snaps to the height of the window's own buttons, or of the
+  control beside it; dropped there, it follows the app's buttons and no
+  height is listed. Dropped near an edge, it keeps its distance from that
+  edge (**pt from the left** or **pt from the right**); further in, it keeps
+  its share of the width as the window is resized (**% across**). A window
+  too narrow for the position gets the usual placement until it is wide
+  enough again. Discord and Obsidian are set up already.
+- **Show the button only when window is perched**.
+- Choose **Add an App** to pick a running app. Click the minus button beside
+  its name to forget its settings.
 
 **Done** closes Settings and keeps Perch running in the background. **Quit Perch** exits the app.
 

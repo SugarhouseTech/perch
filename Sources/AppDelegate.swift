@@ -460,7 +460,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openSettings() {
         let trackerRef = tracker
         let delegate = self
-        JorvikSettingsView.showWindow(appName: "Perch", showsLaunchAtLogin: false) {
+        JorvikSettingsView.showWindow(appName: "Perch", showsLaunchAtLogin: false, wrapsInForm: false) {
             PerchSettingsContent(tracker: trackerRef, delegate: delegate)
         }
         showInDockWhileOpen(JorvikSettingsWindow.current)

@@ -14,7 +14,7 @@ Perch needs macOS 14 or later.
 It's free for 14 days, then $6 once. The signed, notarised download checks
 for updates daily while Perch is running. Automatic installation waits until
 your last window is unperched before restarting. You can turn it off in
-**Settings → Updates**.
+**Settings → General**.
 
 **Or build it** yourself, free, with the Xcode command line tools
 (Swift 6.2 or later):
@@ -50,7 +50,9 @@ windows, cropping, every setting, troubleshooting, and building from source.
 Perch keeps the live image of each perched window in memory on your Mac.
 It never saves or uploads a recording. The direct download contacts
 sugarhouse.tech for updates and Polar when you activate a licence key or
-deactivate a Mac. The standard source build runs offline.
+deactivate a Mac. A key activated before Perch 1.1 is also checked with
+Polar once, when you open Settings, to show the email it was bought with;
+Perch keeps that email with the key in your Keychain. The standard source build runs offline.
 
 ## Credits
 
