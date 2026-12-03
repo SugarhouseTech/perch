@@ -243,11 +243,12 @@ final class TitleBarSlotFinder {
             seenSince = now
         }
 
-        /// A failed search leaves the toolbar clear. A fixed distance still applies
-        /// immediately, including when a previous automatic search found no room.
-        func spot(offset: CGFloat?, width: CGFloat, side: CGFloat) -> BadgeSpot? {
-            if let offset {
-                return BadgeSpot(right: BadgeOffsets.clamped(offset, width: width, side: side), top: top)
+        /// A failed search leaves the toolbar clear. A position set for the app
+        /// applies immediately while it fits, including when a previous
+        /// automatic search found no room.
+        func spot(fixed: BadgePosition?, width: CGFloat, side: CGFloat) -> BadgeSpot? {
+            if let spot = fixed?.spot(width: width, side: side, leftClear: leftClear, automaticTop: top) {
+                return spot
             }
             guard probed, let right, right + side <= width - TitleBarSlot.leftExclusion else { return nil }
             return BadgeSpot(right: right, top: besideTop ?? top)
@@ -292,9 +293,9 @@ final class TitleBarSlotFinder {
     }
     private var cache: [WindowKey: Entry] = [:]
 
-    /// Distances set per app in Settings, by bundle identifier: see
-    /// `BadgeOffsets`. An app with one is never searched.
-    var offsets: [String: Double] = [:]
+    /// Positions set per app, by bundle identifier: see `BadgeOffsets`. A
+    /// window whose app has one is searched only while it does not fit.
+    var offsets: [String: BadgePosition] = [:]
 
     /// The end of the title bar to look at first. Every answer so far was
     /// found looking from the other end, so changing it forgets them.
@@ -319,9 +320,10 @@ final class TitleBarSlotFinder {
         cache = cache.filter { $0.key.pid != pid }
     }
 
-    private func offset(for pid: pid_t) -> CGFloat? {
+    private func position(for pid: pid_t) -> BadgePosition? {
+        // Most people set none: skip looking up the app.
         guard !offsets.isEmpty else { return nil }
-        return offsets[bundleID(of: pid)].map { CGFloat($0) }
+        return offsets[bundleID(of: pid)]
     }
 
     /// Earliest outstanding measurement among the windows visible this pass.
@@ -396,6 +398,15 @@ final class TitleBarSlotFinder {
         topFound && (sure || (firstTry && toolbarGap))
     }
 
+    /// Whether the height found differs from the previous try's at this size.
+    /// Some apps move their traffic lights after the window first appears:
+    /// Maestri said 16pt down at first and 26pt later. A height that moved is
+    /// not believed yet, so the window is asked again, within its tries.
+    nonisolated static func topMoved(earlier: Entry?, top: CGFloat, topFound: Bool) -> Bool {
+        guard let earlier, earlier.topFound, topFound else { return false }
+        return earlier.top != top
+    }
+
     /// Whether the answer will change by itself soon, so it is worth checking
     /// again shortly even if nothing else happens.
     nonisolated static func nextMeasurement(for entry: Entry, now: TimeInterval, dragging: Bool) -> TimeInterval? {
@@ -413,15 +424,17 @@ final class TitleBarSlotFinder {
     /// Where on the window to place the badge.
     func spot(pid: pid_t, windowID: UInt32, frame: NSRect, side: CGFloat) -> BadgeSpot? {
         let now = ProcessInfo.processInfo.systemUptime
-        let offset = offset(for: pid)
         let key = WindowKey(pid: pid, id: windowID)
         let dragging = NSEvent.pressedMouseButtons != 0
         var old = cache[key]
-        // A distance set or removed since: the height still holds, but the
-        // search is to be done, or no longer needed. No tries yet, so the
-        // next answer counts as a first one.
-        if let o = old, o.probed != (offset == nil) {
-            old = Entry(size: o.size, right: nil, top: o.top, leftClear: o.leftClear, sure: false, probed: offset == nil,
+        // The app's own position, unless the window is too narrow for it now.
+        let leftClear = old?.leftClear ?? TitleBarSlot.leftExclusion
+        let fixed = position(for: pid).flatMap { $0.fits(width: frame.width, side: side, leftClear: leftClear) ? $0 : nil }
+        // A position set, removed, or come to fit or not since: the height
+        // still holds, but the search is to be done, or no longer needed. No
+        // tries yet, so the next answer counts as a first one.
+        if let o = old, o.probed != (fixed == nil) {
+            old = Entry(size: o.size, right: nil, top: o.top, leftClear: o.leftClear, sure: false, probed: fixed == nil,
                         topFound: o.topFound, tries: 0, at: 0)
         }
         old?.see(frame.size, at: now)
@@ -430,15 +443,16 @@ final class TitleBarSlotFinder {
             let previous = old.flatMap { $0.size == frame.size ? $0 : nil }
             let earlier = previous.flatMap { $0.tries > 0 ? $0 : nil }
             let tries = (earlier?.tries ?? 0) + 1
-            let knownButtons = previous.flatMap { $0.topFound ? (top: $0.top, leftClear: $0.leftClear) : nil }
             let (right, top, besideTop, leftClear, found, failed, topFound, toolbarGap) = measure(
                 pid: pid, windowID: windowID, frame: frame, side: side,
-                known: earlier?.known ?? [], buttons: knownButtons, probing: offset == nil, attempt: tries)
+                known: earlier?.known ?? [], lastButtons: old.flatMap { $0.topFound ? ($0.top, $0.leftClear) : nil },
+                probing: fixed == nil, attempt: tries)
             let finished = ProcessInfo.processInfo.systemUptime
-            if offset == nil {
+            let topMoved = Self.topMoved(earlier: earlier, top: top, topFound: topFound)
+            if fixed == nil {
                 let merged = Self.merge(found: found, failed: failed, earlier: earlier?.known)
                 let settled = Self.settled(sure: merged.sure, firstTry: earlier == nil,
-                                           toolbarGap: toolbarGap, topFound: topFound)
+                                           toolbarGap: toolbarGap, topFound: topFound) && !topMoved
                 // A later try skips the points already known to be taken, so
                 // it cannot see the control beside the badge again.
                 let beside = besideTop ?? (right == earlier?.right ? earlier?.besideTop : nil)
@@ -451,7 +465,8 @@ final class TitleBarSlotFinder {
                 }
             } else {
                 // Only the height to find: done once it is found.
-                entry = Entry(size: frame.size, right: nil, top: top, leftClear: leftClear, sure: topFound, probed: false,
+                entry = Entry(size: frame.size, right: nil, top: top, leftClear: leftClear, sure: topFound && !topMoved,
+                              probed: false,
                               topFound: topFound, tries: tries, at: finished)
             }
             if old == nil, cache.count >= Self.capacity,
@@ -465,7 +480,7 @@ final class TitleBarSlotFinder {
         if let due = Self.nextMeasurement(for: entry, now: now, dragging: dragging) {
             nextRecheckAt = min(nextRecheckAt ?? due, due)
         }
-        return entry.spot(offset: offset, width: frame.width, side: side)
+        return entry.spot(fixed: fixed, width: frame.width, side: side)
     }
 
     /// The last answer for a window, without asking again.
@@ -475,7 +490,20 @@ final class TitleBarSlotFinder {
         let key = WindowKey(pid: pid, id: windowID)
         guard let entry = cache[key] else { return nil }
         cache[key]?.usedAt = ProcessInfo.processInfo.systemUptime
-        return (entry.size, entry.spot(offset: offset(for: pid), width: entry.size.width, side: side))
+        return (entry.size, entry.spot(fixed: position(for: pid), width: entry.size.width, side: side))
+    }
+
+    /// What a button dragged on a window keeps to, as last measured: where its
+    /// traffic lights end, from its left edge; the window buttons' line, if
+    /// they were found, which a button dropped on keeps to wherever the app
+    /// draws them; and every height it snaps to, that line among them.
+    func dragGuides(pid: pid_t, windowID: UInt32) -> (leftClear: CGFloat, buttonsLine: CGFloat?, lines: [CGFloat]) {
+        guard let entry = cache[WindowKey(pid: pid, id: windowID)] else { return (TitleBarSlot.leftExclusion, nil, []) }
+        // A height found from a toolbar or a control rather than the window's
+        // buttons is snapped to as a number: a position with no height of its
+        // own looks only for the buttons.
+        return (entry.leftClear, entry.topFound ? entry.top : nil,
+                [entry.top] + (entry.besideTop.map { [$0] } ?? []))
     }
 
     /// Ask the app where the badge can go, keeping clear of `known` points
@@ -483,17 +511,20 @@ final class TitleBarSlotFinder {
     /// failed to answer.
     ///
     /// - Parameters:
-    ///   - buttons: the height and left clearance found by an earlier try at
-    ///     the same size, which cannot have changed, so they are not asked
-    ///     for again.
+    ///   - lastButtons: the height and left clearance last found on this
+    ///     window. The close button is asked for every time, as some apps move
+    ///     it after the window appears, but an app that misses the question
+    ///     keeps these rather than the defaults: going back to the default
+    ///     clearance could make the app's own position fit again, and then
+    ///     not, over and over.
     ///   - probing: false to find only the height, for an app with a
-    ///     distance of its own.
+    ///     position of its own.
     private func measure(pid: pid_t, windowID: UInt32, frame: NSRect, side: CGFloat,
-                         known: Set<Int>, buttons: (top: CGFloat, leftClear: CGFloat)?, probing: Bool,
+                         known: Set<Int>, lastButtons: (top: CGFloat, leftClear: CGFloat)?, probing: Bool,
                          attempt: Int) -> (right: CGFloat?, top: CGFloat, besideTop: CGFloat?, leftClear: CGFloat,
                                            found: Set<Int>, failed: Bool, topFound: Bool, toolbarGap: Bool) {
         guard let primary = NSScreen.screens.first else {
-            return (nil, BadgeSpot.corner.top, nil, TitleBarSlot.leftExclusion, [], true, false, false)
+            return (nil, BadgeSpot.fallbackTop, nil, TitleBarSlot.leftExclusion, [], true, false, false)
         }
         let app = AXUIElementCreateApplication(pid)
         // Accessibility positions are top-left based, from the primary screen.
@@ -502,14 +533,16 @@ final class TitleBarSlotFinder {
         // Line the badge up with the close button. Its middle is the line a
         // title bar's contents are centred on, however tall the bar is: a plain
         // title bar, a tall unified toolbar, a browser's tab strip.
-        var top = buttons?.top ?? BadgeSpot.corner.top
-        var leftClear = buttons?.leftClear ?? TitleBarSlot.leftExclusion
-        var topFound = buttons != nil
+        var top = lastButtons?.top ?? BadgeSpot.fallbackTop
+        var leftClear = lastButtons?.leftClear ?? TitleBarSlot.leftExclusion
+        var topFound = lastButtons != nil
         let deadline = ProcessInfo.processInfo.systemUptime + Self.budget
-        if buttons == nil,
-           let found = Self.windowButtons(windowID: windowID, app: app, deadline: deadline) {
+        if let found = Self.windowButtons(windowID: windowID, app: app, deadline: deadline) {
             top = BadgeSpot.top(centredOn: found.closeMidY - windowTop, side: side)
-            leftClear = TitleBarSlot.leftClear(zoomRight: found.zoomMaxX.map { $0 - frame.minX })
+            // No zoom button in the answer may be one that did not come in
+            // time: keep the clearance last found rather than the default.
+            leftClear = found.zoomMaxX.map { TitleBarSlot.leftClear(zoomRight: $0 - frame.minX) }
+                ?? lastButtons?.leftClear ?? TitleBarSlot.leftClear(zoomRight: nil)
             topFound = true
         }
         guard probing else {
@@ -799,11 +832,17 @@ nonisolated struct BadgeSpot: Equatable {
     /// toolbar: centred 15pt down, where a plain title bar's close button sits.
     static let corner = BadgeSpot(right: TitleBarSlot.margin, top: 4)
 
+    /// The height for a window that says nothing of its title bar: centred
+    /// 20pt down, between a plain title bar's middle line (16pt) and a
+    /// unified toolbar's (26pt), where the tab strips and title bars of
+    /// Chromium and Electron apps, the usual windows that say nothing, sit.
+    static let fallbackTop: CGFloat = 9
+
     /// The badge's top edge for its middle to sit `mid` below the window's
     /// top edge. A close button reported somewhere odd keeps the badge within
     /// the title bar region rather than following it down the window.
     static func top(centredOn mid: CGFloat, side: CGFloat) -> CGFloat {
-        guard mid.isFinite, mid > side / 2, mid < 48 else { return corner.top }
+        guard mid.isFinite, mid > side / 2, mid < 48 else { return fallbackTop }
         return (mid - side / 2).rounded()
     }
 

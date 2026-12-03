@@ -148,10 +148,7 @@ final class PinBadgeController {
         if decision.startsTimer { startFollowingTimer() }
         // A put-off refresh is part of a burst: the next follow tick picks it up.
         guard decision.runsNow else { return }
-        slots.offsets = BadgeOffsets.all()
-        slots.side = BadgeSide.stored(in: .standard)
-        onlyWhenPinned = BadgeOffsets.onlyWhenPinned()
-        ignoredApps = BadgeOffsets.ignored()
+        readSettings()
         observeFrontmostApp()
         readFocusedWindow()
         update()
@@ -169,6 +166,16 @@ final class PinBadgeController {
             pinnedTimer?.invalidate()
             pinnedTimer = nil
         }
+    }
+
+    /// What Settings, or dragging a button, says about apps and sides.
+    /// Read on every refresh, put off or not: a burst of changes, such as
+    /// typing in Settings, is handled as one put-off refresh after the first.
+    private func readSettings() {
+        slots.offsets = BadgeOffsets.all()
+        slots.side = BadgeSide.stored(in: .standard)
+        onlyWhenPinned = BadgeOffsets.onlyWhenPinned()
+        ignoredApps = BadgeOffsets.ignored()
     }
 
     private func startFollowingTimer() {
@@ -191,6 +198,7 @@ final class PinBadgeController {
             followTimer = nil
             return
         case .runPendingRefresh:
+            readSettings()
             observeFrontmostApp()
             readFocusedWindow()
         case .readFocusedWindow:
@@ -342,6 +350,8 @@ final class PinBadgeController {
                 // crop. Such a pin is unpinned from the menu instead.
                 if overlay.frame.width >= BadgePanel.side * 3, overlay.frame.height >= BadgePanel.side * 2,
                    let spot = overlaySpot(pw.windowID, overlay) {
+                    // Moved on the window itself, not on a copy at another scale.
+                    badge.drag = nil
                     badge.show(on: overlay.frame, at: spot,
                                level: overlay.level, above: overlay.windowNumber, restack: restack)
                 } else {
@@ -349,6 +359,7 @@ final class PinBadgeController {
                 }
             } else if let frame = Self.onScreenFrame(of: pw.windowID),
                       let spot = slots.spot(pid: pw.ownerPID, windowID: pw.windowID, frame: frame, side: BadgePanel.side) {
+                badge.drag = dragTarget(pid: pw.ownerPID, windowID: pw.windowID, frame: frame)
                 badge.show(on: frame, at: spot, level: .normal, above: Int(pw.windowID), restack: restack)
             } else {
                 badge.orderOut(nil)
@@ -387,7 +398,24 @@ final class PinBadgeController {
         // blinked on every click (measured at 4-9 ms, on mouse up). The window
         // in use is already the front ordinary window, so a layer up covers
         // nothing that should be in front of the button.
+        focusedBadge.drag = dragTarget(pid: fw.ownerPID, windowID: fw.windowID, frame: frame)
         focusedBadge.show(on: frame, at: spot, level: Self.focusedLevel, above: Int(fw.windowID))
+    }
+
+    /// Where a badge on a window may be dragged, and what dropping it there
+    /// keeps: the position for the window's app, which every window of the
+    /// app then uses, and which Settings lists.
+    private func dragTarget(pid: pid_t, windowID: UInt32, frame: NSRect) -> BadgePanel.DragTarget? {
+        let id = slots.bundleID(of: pid)
+        guard !id.isEmpty else { return nil }
+        let guides = slots.dragGuides(pid: pid, windowID: windowID)
+        return BadgePanel.DragTarget(frame: frame, leftClear: guides.leftClear, lines: guides.lines) { origin in
+            let position = BadgePosition.dropped(at: origin, on: frame, side: BadgePanel.side,
+                                                 automaticTop: guides.buttonsLine)
+            wplog("badge: dragged in \(id) to \(position.anchor.rawValue) \(position.distance) top \(position.top.map { "\(Int($0))" } ?? "window buttons")")
+            // Settings and every badge pick it up from the defaults change.
+            BadgeOffsets.set(position, for: id)
+        }
     }
 
     /// The floating pin shows the window scaled to its own size, so a spot
@@ -467,6 +495,22 @@ private final class BadgePanel: NSPanel {
     static let side: CGFloat = 22
     var onClick: (() -> Void)?
 
+    /// A window a badge can be dragged along the title bar of.
+    struct DragTarget {
+        /// The window's frame when the badge was last placed on it.
+        let frame: NSRect
+        /// Where its traffic lights end, from its left edge.
+        let leftClear: CGFloat
+        /// Heights the badge snaps to, below the window's top edge.
+        let lines: [CGFloat]
+        /// Keep the spot the badge was dropped at, its bottom-left corner.
+        let drop: (NSPoint) -> Void
+    }
+    /// Nil where the badge cannot be dragged: on a floating copy.
+    var drag: DragTarget?
+    /// The badge is following the pointer: placing it is left until it is dropped.
+    private(set) var isDragging = false
+
     init(pinned: Bool) {
         super.init(contentRect: NSRect(x: 0, y: 0, width: Self.side, height: Self.side),
                    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
@@ -477,7 +521,7 @@ private final class BadgePanel: NSPanel {
         becomesKeyOnlyIfNeeded = true
         isReleasedWhenClosed = false
         collectionBehavior = [.fullScreenAuxiliary, .transient, .ignoresCycle]
-        contentView = BadgeView(pinned: pinned) { [weak self] in self?.onClick?() }
+        contentView = BadgeView(pinned: pinned, panel: self)
         // Only the button inside is announced, not the panel as a window.
         setAccessibilityElement(false)
     }
@@ -499,6 +543,7 @@ private final class BadgePanel: NSPanel {
     /// - Parameter restack: order it above the window even if it already was.
     func show(on frame: NSRect, at spot: BadgeSpot, level: NSWindow.Level, above windowNumber: Int,
               restack: Bool = true) {
+        guard !isDragging else { return }
         let origin = NSPoint(x: frame.maxX - Self.side - spot.right,
                              y: frame.maxY - Self.side - spot.top)
         let moved = self.frame.origin != origin || self.level != level
@@ -508,17 +553,78 @@ private final class BadgePanel: NSPanel {
         orderedAbove = windowNumber
         order(.above, relativeTo: windowNumber)
     }
+
+    /// Follow a press on the badge until the button is released: a click if
+    /// it stayed put, otherwise a drag along the window's title bar, kept for
+    /// the window's app when dropped.
+    func track(from down: NSEvent) {
+        // The window and the click as they were when pressed: the badge can be
+        // handed to another window while the button is down.
+        let click = onClick
+        let target = drag
+        let start = Self.screenLocation(of: down)
+        let startOrigin = frame.origin
+        var moved = false
+        var snapped: CGFloat?
+        var released = start
+        // A loop of its own, so the drag needs no permission to watch the
+        // mouse outside the badge, and ends however the button is released.
+        trackEvents(matching: [.leftMouseDragged, .leftMouseUp], timeout: NSEvent.foreverDuration,
+                    mode: .eventTracking) { event, stop in
+            guard let event else { stop.pointee = true; return }
+            let now = Self.screenLocation(of: event)
+            released = now
+            if event.type == .leftMouseUp { stop.pointee = true }
+            guard let target else { return }
+            if !moved, hypot(now.x - start.x, now.y - start.y) < BadgePanel.dragThreshold { return }
+            guard let step = BadgePosition.dragOrigin(
+                NSPoint(x: startOrigin.x + now.x - start.x, y: startOrigin.y + now.y - start.y),
+                on: target.frame, side: Self.side, leftClear: target.leftClear, lines: target.lines) else { return }
+            moved = true
+            isDragging = true
+            setFrameOrigin(step.origin)
+            if let line = step.line, line != snapped {
+                // Snapped into line: the tap a trackpad gives, and the guide.
+                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+                SnapGuide.snapped(around: frame, level: level, below: windowNumber)
+            } else if step.line != nil {
+                SnapGuide.follow(frame)
+            }
+            snapped = step.line
+        }
+        isDragging = false
+        if moved {
+            // Taken away mid-drag, with its window closed or hidden: nothing to keep.
+            if isVisible { target?.drop(frame.origin) }
+        } else if frame.contains(released) {
+            click?()
+        }
+    }
+
+    /// Where an event happened on screen, in AppKit's coordinates. The
+    /// event's own place rather than the pointer's now, which may have moved
+    /// on, and not relative to the badge, which moves during the drag.
+    private static func screenLocation(of event: NSEvent) -> NSPoint {
+        guard let location = event.cgEvent?.location, let primary = NSScreen.screens.first else {
+            return NSEvent.mouseLocation
+        }
+        return NSPoint(x: location.x, y: primary.frame.height - location.y)
+    }
+
+    /// How far the pointer moves before a press is a drag, not a click: a
+    /// hand on a trackpad wobbles a point or two.
+    static let dragThreshold: CGFloat = 4
 }
 
 private final class BadgeView: NSView {
 
     private let pinned: Bool
-    private let action: () -> Void
+    private unowned let panel: BadgePanel
     private var hovering = false { didSet { needsDisplay = true } }
 
-    init(pinned: Bool, action: @escaping () -> Void) {
+    init(pinned: Bool, panel: BadgePanel) {
         self.pinned = pinned
-        self.action = action
+        self.panel = panel
         super.init(frame: NSRect(x: 0, y: 0, width: BadgePanel.side, height: BadgePanel.side))
         addTrackingArea(NSTrackingArea(rect: .zero,
                                        options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
@@ -539,7 +645,7 @@ private final class BadgeView: NSView {
     override func accessibilityRole() -> NSAccessibility.Role? { .button }
     override func accessibilityLabel() -> String? { label }
     override func accessibilityPerformPress() -> Bool {
-        action()
+        panel.onClick?()
         return true
     }
 
@@ -547,7 +653,7 @@ private final class BadgeView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) {
         hideLabel()
-        action()
+        panel.track(from: event)
     }
     override func mouseEntered(with event: NSEvent) {
         // Already hovering: a spurious leave was ignored, so the label is up
@@ -555,7 +661,8 @@ private final class BadgeView: NSView {
         guard !hovering else { return }
         hovering = true
         let show = DispatchWorkItem { [weak self] in
-            guard let self, self.hovering, let window = self.window, window.isVisible else { return }
+            guard let self, self.hovering, !self.panel.isDragging, let window = self.window, window.isVisible
+            else { return }
             HoverLabel.shared.show(self.label, below: window.frame, for: self)
         }
         pendingLabel = show

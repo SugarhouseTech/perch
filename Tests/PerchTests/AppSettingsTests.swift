@@ -22,7 +22,7 @@ import Testing
 
     @Test func anAppCanBeIgnoredAndRemovingItForgetsThat() throws {
         try withSuite { defaults in
-            BadgeOffsets.set(60, for: "com.example.app", in: defaults)
+            BadgeOffsets.set(BadgePosition(anchor: .left, distance: 90, top: 12), for: "com.example.app", in: defaults)
             BadgeOffsets.setIgnored(true, for: "com.example.app", in: defaults)
             BadgeOffsets.setOnlyWhenPinned(true, for: "com.example.app", in: defaults)
             BadgeOffsets.setPauseApp(true, for: "com.example.app", in: defaults)

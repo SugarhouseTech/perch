@@ -16,15 +16,22 @@ struct BadgeOffsetSettings: View {
     @State private var pauseApps = BadgeOffsets.pauseApps()
 
     var body: some View {
-        Section("Apps") {
-            LabeledContent {
-                addMenu
-            } label: {
-                Text("Change how Perch treats an app")
+        Group {
+            Section {
+                LabeledContent {
+                    addMenu
+                } label: {
+                    Text("Change how Perch treats an app")
+                }
             }
+            // A group of its own for each app, as the pane is all apps.
             ForEach(Self.byName(Set(offsets.keys).union(pauseApps)), id: \.self) { id in
-                row(id)
+                Section { row(id) }
             }
+        }
+        // Dragging a button saves its app's position while this is open.
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+            reload()
         }
     }
 
@@ -32,13 +39,25 @@ struct BadgeOffsetSettings: View {
         let app = Self.app(id)
         let isIgnored = ignored.contains(id)
         let pausesPerch = pauseApps.contains(id)
+        let position = offsets[id] ?? BadgeOffsets.starting(for: id, automatic: nil)
+        // From the latest copy, not what this row was drawn with: the button
+        // may have been dragged since (see the `onReceive` below).
+        func change(_ edit: (inout BadgePosition) -> Void) {
+            var changed = offsets[id] ?? position
+            edit(&changed)
+            offsets[id] = changed
+            BadgeOffsets.set(changed, for: id)
+        }
+        // Each through the initialiser, which keeps it in range.
         let distance = Binding<Double>(
-            get: { offsets[id] ?? BadgeOffsets.range.lowerBound },
-            set: { value in
-                let kept = BadgeOffsets.validated(value)
-                offsets[id] = kept
-                BadgeOffsets.set(kept, for: id)
-            })
+            get: { position.distance },
+            set: { value in change { $0 = BadgePosition(anchor: $0.anchor, distance: value, top: $0.top) } })
+        let anchor = Binding<BadgeAnchor>(
+            get: { position.anchor },
+            set: { value in change { $0 = BadgePosition(anchor: value, distance: $0.distance, top: $0.top) } })
+        let top = Binding<Double>(
+            get: { position.top ?? BadgeOffsets.topRange.lowerBound },
+            set: { value in change { $0 = BadgePosition(anchor: $0.anchor, distance: $0.distance, top: value) } })
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Image(nsImage: app.icon)
@@ -72,25 +91,35 @@ struct BadgeOffsetSettings: View {
                     Text("Pause Perch while this app is in front")
                 }
                 Group {
-                    HStack(spacing: 8) {
-                        Text("Button position")
-                        // Whole points. Not a step on the slider, which would
-                        // draw a tick mark for every one.
-                        Slider(value: distance, in: BadgeOffsets.range)
-                            .frame(minWidth: 120)
-                            .accessibilityLabel("\(app.name) button position")
-                            .accessibilityValue("\(Int(distance.wrappedValue)) points from the right edge")
-                        // Typed, for the same distance in several apps. Both
-                        // controls share one binding, so they always agree.
-                        TextField("", value: distance, format: .number.precision(.fractionLength(0)))
-                            .textFieldStyle(.roundedBorder)
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 52)
-                            .accessibilityLabel("\(app.name) button position, points from the right edge")
-                        Text("pt")
-                            .foregroundStyle(.secondary)
+                    // Dragging the button in a window sets these; typed, for
+                    // the same spot in several apps. In a grid, so the
+                    // numbers line up whatever their labels' lengths.
+                    Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 8) {
+                        GridRow {
+                            Text("Button position")
+                            Self.number(distance, fraction: position.anchor == .across,
+                                        label: "\(app.name) button position")
+                            Picker("", selection: anchor) {
+                                Text("pt from the left").tag(BadgeAnchor.left)
+                                Text("pt from the right").tag(BadgeAnchor.right)
+                                Text("% across").tag(BadgeAnchor.across)
+                            }
+                            .labelsHidden()
+                            .fixedSize()
+                            .accessibilityLabel("\(app.name) button position measured in")
+                        }
+                        if position.top != nil {
+                            GridRow {
+                                Text("Button height")
+                                Self.number(top, fraction: false, label: "\(app.name) button height from the top")
+                                HStack(spacing: 6) {
+                                    Text("pt from the top")
+                                    Button("Automatic") { change { $0.top = nil } }
+                                        .help("Line the button up with the window's own buttons")
+                                }
+                            }
+                        }
                     }
-                    .help("Distance of the perch button from the window's right edge")
                     Toggle(isOn: Binding(
                         get: { onlyWhenPinned.contains(id) },
                         set: { BadgeOffsets.setOnlyWhenPinned($0, for: id); reload() }
@@ -103,6 +132,19 @@ struct BadgeOffsetSettings: View {
             .padding(.leading, 22)
         }
         .padding(.vertical, 2)
+    }
+
+    /// A number typed: whole points, or a percentage to a decimal place.
+    /// Wide enough for four digits, so typing never moves what is beside it.
+    private static func number(_ value: Binding<Double>, fraction: Bool, label: String) -> some View {
+        TextField("", value: value, format: .number.precision(.fractionLength(fraction ? 0...1 : 0...0)))
+            .textFieldStyle(.roundedBorder)
+            .multilineTextAlignment(.trailing)
+            // Inside a form, a field with a label, even an empty one, is laid
+            // out as a row and sized to its text, ignoring the width.
+            .labelsHidden()
+            .frame(width: 60)
+            .accessibilityLabel(label)
     }
 
     private func reload() {

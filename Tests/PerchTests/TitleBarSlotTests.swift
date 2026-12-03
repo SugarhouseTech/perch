@@ -108,10 +108,10 @@ final class BadgeSpotTests: XCTestCase {
         XCTAssertEqual(BadgeSpot.top(centredOn: 26, side: 22), 15)
     }
 
-    func testCloseButtonInAnOddPlaceKeepsTheCorner() {
-        XCTAssertEqual(BadgeSpot.top(centredOn: 300, side: 22), BadgeSpot.corner.top)
-        XCTAssertEqual(BadgeSpot.top(centredOn: -5, side: 22), BadgeSpot.corner.top)
-        XCTAssertEqual(BadgeSpot.top(centredOn: .nan, side: 22), BadgeSpot.corner.top)
+    func testCloseButtonInAnOddPlaceTakesTheFallbackHeight() {
+        XCTAssertEqual(BadgeSpot.top(centredOn: 300, side: 22), BadgeSpot.fallbackTop)
+        XCTAssertEqual(BadgeSpot.top(centredOn: -5, side: 22), BadgeSpot.fallbackTop)
+        XCTAssertEqual(BadgeSpot.top(centredOn: .nan, side: 22), BadgeSpot.fallbackTop)
     }
 
     func testBadgeLinesUpWithTheControlBesideIt() {
@@ -321,11 +321,25 @@ final class TitleBarRecheckTests: XCTestCase {
         #expect(F.settled(sure: false, firstTry: true, toolbarGap: true, topFound: true))
     }
 
+    @Test func aHeightThatMovedIsAskedAgainButNotForever() {
+        typealias F = TitleBarSlotFinder
+        let first = F.Entry(size: CGSize(width: 1200, height: 800), right: 8, top: 5, sure: false, tries: 1, at: 0)
+        #expect(F.topMoved(earlier: first, top: 15, topFound: true))
+        #expect(!F.topMoved(earlier: first, top: 5, topFound: true))
+        #expect(!F.topMoved(earlier: nil, top: 15, topFound: true), "a first try has nothing to differ from")
+        #expect(!F.topMoved(earlier: first, top: 9, topFound: false), "no close button found is not a move")
+        // However often it moves, the tries run out and the window is left alone.
+        let last = F.Entry(size: CGSize(width: 1200, height: 800), right: 8, top: 15, sure: false,
+                           tries: F.maxTries, at: 0)
+        #expect(!F.shouldMeasure(last, now: 1_000, dragging: false))
+        #expect(F.nextMeasurement(for: last, now: 1_000, dragging: false) == nil)
+    }
+
     @Test func besideTopAppliesOnlyToAutomaticPlacement() {
         let entry = TitleBarSlotFinder.Entry(size: CGSize(width: 1200, height: 600), right: 200,
                                              top: 5, besideTop: 16, sure: true, tries: 1, at: 0)
-        #expect(entry.spot(offset: nil, width: 1200, side: 22) == BadgeSpot(right: 200, top: 16))
-        #expect(entry.spot(offset: 90, width: 1200, side: 22) == BadgeSpot(right: 90, top: 5))
+        #expect(entry.spot(fixed: nil, width: 1200, side: 22) == BadgeSpot(right: 200, top: 16))
+        #expect(entry.spot(fixed: BadgePosition(anchor: .right, distance: 90), width: 1200, side: 22) == BadgeSpot(right: 90, top: 5))
     }
 }
 
@@ -333,7 +347,7 @@ final class TitleBarRecheckTests: XCTestCase {
     @Test func crowdedToolbarStaysClearUntilResize() {
         var entry = TitleBarSlotFinder.Entry(size: CGSize(width: 920, height: 600),
                                              right: nil, top: 15, sure: true, tries: 1, at: 10)
-        #expect(entry.spot(offset: nil, width: 920, side: 22) == nil)
+        #expect(entry.spot(fixed: nil, width: 920, side: 22) == nil)
         #expect(TitleBarSlotFinder.nextMeasurement(for: entry, now: 60, dragging: false) == nil)
         entry.see(CGSize(width: 1000, height: 600), at: 60)
         #expect(TitleBarSlotFinder.nextMeasurement(for: entry, now: 60, dragging: true) == nil)
@@ -346,10 +360,10 @@ final class TitleBarRecheckTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let distance = BadgeOffsets.all(in: defaults)["com.hnc.Discord"]
-        #expect(distance == 90)
+        #expect(distance == BadgePosition(anchor: .right, distance: 90))
         let entry = TitleBarSlotFinder.Entry(size: CGSize(width: 900, height: 600),
                                              right: nil, top: 5, sure: true, probed: false, tries: 1, at: 10)
-        #expect(entry.spot(offset: distance.map { CGFloat($0) }, width: 900, side: 22) == BadgeSpot(right: 90, top: 5))
+        #expect(entry.spot(fixed: distance, width: 900, side: 22) == BadgeSpot(right: 90, top: 5))
         #expect(TitleBarSlotFinder.nextMeasurement(for: entry, now: 60, dragging: false) == nil)
     }
 }
