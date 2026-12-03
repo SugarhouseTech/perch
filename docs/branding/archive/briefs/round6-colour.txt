@@ -1,0 +1,7 @@
+The attached images are references: Perch's app icon (a slate-grey robin with an orange breast and white belly, bold dark outline, on an orange-to-teal sky) and the monochrome robin glyph Perch draws today on a small circular button in each window's title bar (in flight while the window is not perched, sitting on a branch once it is).
+
+Design a full-colour version of that title bar button, to sit beside the monochrome one as a choice in Settings. One sheet on a plain light grey background with 3 rows and 2 columns. Left column: the button for a window that is NOT perched. Right column: the button once the window IS perched; it must stand out strongly, for example with an orange ring.
+Each button is a circle containing the robin, side on, in the app icon's style and colours: slate back, orange breast, white belly, bold dark outline.
+Row 1: the robin on a light disc. Row 2: the robin on a disc of the icon's orange-to-teal sky. Row 3: your own best idea.
+
+Bold, simple shapes, no fine detail: each button must read at 22 pixels across. No text or labels anywhere.

@@ -1,0 +1,362 @@
+[
+{
+"id": "B6O1",
+"kind": "pin",
+"note": "take 1, robin body as the pin head"
+},
+{
+"id": "B6O2",
+"kind": "pin",
+"note": "take 1, head-on robin pin"
+},
+{
+"id": "B6O3",
+"kind": "pin",
+"note": "take 1, beak or feet as the pin"
+},
+{
+"id": "B6O4",
+"kind": "pin",
+"note": "take 1, its own idea"
+},
+{
+"id": "B6O5",
+"kind": "pin",
+"note": "take 2, robin body as the pin head"
+},
+{
+"id": "B6O6",
+"kind": "pin",
+"note": "take 2, head-on robin pin"
+},
+{
+"id": "B6O7",
+"kind": "pin",
+"note": "take 2, beak or feet as the pin"
+},
+{
+"id": "B6O8",
+"kind": "pin",
+"note": "take 2, its own idea"
+},
+{
+"id": "B6P1",
+"kind": "pin",
+"note": "take 1, robin body as the pin head"
+},
+{
+"id": "B6P2",
+"kind": "pin",
+"note": "take 1, head-on robin pin"
+},
+{
+"id": "B6P3",
+"kind": "pin",
+"note": "take 1, beak or feet as the pin"
+},
+{
+"id": "B6P4",
+"kind": "pin",
+"note": "take 1, its own idea"
+},
+{
+"id": "B6P5",
+"kind": "pin",
+"note": "take 2"
+},
+{
+"id": "B6P6",
+"kind": "pin",
+"note": "take 2"
+},
+{
+"id": "B6P7",
+"kind": "pin",
+"note": "take 2"
+},
+{
+"id": "B6P8",
+"kind": "pin",
+"note": "take 2"
+},
+{
+"id": "B6P9",
+"kind": "pin",
+"note": "take 2"
+},
+{
+"id": "B6P10",
+"kind": "pin",
+"note": "take 2"
+},
+{
+"id": "B6F1",
+"kind": "pin",
+"note": "take 1"
+},
+{
+"id": "B6F2",
+"kind": "pin",
+"note": "take 1"
+},
+{
+"id": "B6F3",
+"kind": "pin",
+"note": "take 1"
+},
+{
+"id": "B6F4",
+"kind": "pin",
+"note": "take 1"
+},
+{
+"id": "B6F5",
+"kind": "pin",
+"note": "take 1"
+},
+{
+"id": "B6F6",
+"kind": "pin",
+"note": "take 1"
+},
+{
+"id": "B6F7",
+"kind": "pin",
+"note": "take 1"
+},
+{
+"id": "B6F8",
+"kind": "pin",
+"note": "take 1"
+},
+{
+"id": "B6F9",
+"kind": "pin",
+"note": "take 2, robin body as the pin head"
+},
+{
+"id": "B6F10",
+"kind": "pin",
+"note": "take 2, head-on robin pin"
+},
+{
+"id": "B6F11",
+"kind": "pin",
+"note": "take 2, beak or feet as the pin"
+},
+{
+"id": "B6F12",
+"kind": "pin",
+"note": "take 2, its own idea"
+},
+{
+"id": "B6N1",
+"kind": "pin",
+"note": "take 1"
+},
+{
+"id": "B6N2",
+"kind": "pin",
+"note": "take 1"
+},
+{
+"id": "B6N3",
+"kind": "pin",
+"note": "take 1"
+},
+{
+"id": "B6N4",
+"kind": "pin",
+"note": "take 1"
+},
+{
+"id": "B6N5",
+"kind": "pin",
+"note": "take 1"
+},
+{
+"id": "B6N6",
+"kind": "pin",
+"note": "take 1"
+},
+{
+"id": "B6N7",
+"kind": "pin",
+"note": "take 1"
+},
+{
+"id": "B6N8",
+"kind": "pin",
+"note": "take 1"
+},
+{
+"id": "B6N9",
+"kind": "pin",
+"note": "take 2, robin body as the pin head"
+},
+{
+"id": "B6N10",
+"kind": "pin",
+"note": "take 2, head-on robin pin"
+},
+{
+"id": "B6N11",
+"kind": "pin",
+"note": "take 2, beak or feet as the pin"
+},
+{
+"id": "B6N12",
+"kind": "pin",
+"note": "take 2, its own idea"
+},
+{
+"id": "C6O1",
+"kind": "colour",
+"note": "take 1, light disc"
+},
+{
+"id": "C6O2",
+"kind": "colour",
+"note": "take 1, sky disc"
+},
+{
+"id": "C6O3",
+"kind": "colour",
+"note": "take 1, its own idea"
+},
+{
+"id": "C6O4",
+"kind": "colour",
+"note": "take 2, light disc"
+},
+{
+"id": "C6O5",
+"kind": "colour",
+"note": "take 2, sky disc"
+},
+{
+"id": "C6O6",
+"kind": "colour",
+"note": "take 2, its own idea"
+},
+{
+"id": "C6P1",
+"kind": "colour",
+"note": "take 1, light disc"
+},
+{
+"id": "C6P2",
+"kind": "colour",
+"note": "take 1, sky disc"
+},
+{
+"id": "C6P3",
+"kind": "colour",
+"note": "take 1, its own idea"
+},
+{
+"id": "C6P4",
+"kind": "colour",
+"note": "take 2"
+},
+{
+"id": "C6P5",
+"kind": "colour",
+"note": "take 2"
+},
+{
+"id": "C6P6",
+"kind": "colour",
+"note": "take 2"
+},
+{
+"id": "C6P7",
+"kind": "colour",
+"note": "take 2"
+},
+{
+"id": "C6F1",
+"kind": "colour",
+"note": "take 1"
+},
+{
+"id": "C6F2",
+"kind": "colour",
+"note": "take 1"
+},
+{
+"id": "C6F3",
+"kind": "colour",
+"note": "take 1"
+},
+{
+"id": "C6F4",
+"kind": "colour",
+"note": "take 1"
+},
+{
+"id": "C6F5",
+"kind": "colour",
+"note": "take 2"
+},
+{
+"id": "C6F6",
+"kind": "colour",
+"note": "take 2"
+},
+{
+"id": "C6F7",
+"kind": "colour",
+"note": "take 2"
+},
+{
+"id": "C6F8",
+"kind": "colour",
+"note": "take 2"
+},
+{
+"id": "C6N1",
+"kind": "colour",
+"note": "take 1"
+},
+{
+"id": "C6N2",
+"kind": "colour",
+"note": "take 1"
+},
+{
+"id": "C6N3",
+"kind": "colour",
+"note": "take 1"
+},
+{
+"id": "C6N4",
+"kind": "colour",
+"note": "take 1"
+},
+{
+"id": "C6N5",
+"kind": "colour",
+"note": "take 1"
+},
+{
+"id": "C6N6",
+"kind": "colour",
+"note": "take 1"
+},
+{
+"id": "C6N7",
+"kind": "colour",
+"note": "take 2, light disc"
+},
+{
+"id": "C6N8",
+"kind": "colour",
+"note": "take 2, sky disc"
+},
+{
+"id": "C6N9",
+"kind": "colour",
+"note": "take 2, its own idea"
+}
+]

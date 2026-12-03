@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perch Icon Archive</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;700;800&display=swap">
+<style>
+/* VOICE work: a design review wall, plain and exact
+   IDEA a specimen drawer: every icon pinned in its tray with a numbered tag
+   PICTURE the chosen Dock icon at real Dock sizes, on the icon's own orange-to-teal sky
+   COLOUR white ground, slate ink, robin orange for what was chosen, teal support
+   TYPE Figtree 800 + Figtree
+   LAYOUT hero band full width; then sticky toggles above tight tile grids; stacks below 600px */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#12161b);--ink:light-dark(#1b2430,#eef1f4);--mut:light-dark(#5b6673,#9aa5b1);--line:light-dark(#e3e6ea,#2a313a);--tile:light-dark(#f6f7f8,#1a2027);--or:#f26b1f;--teal:#159aa8}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,-apple-system,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.in{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-weight:800;letter-spacing:-.02em;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,52px)}
+h2{font-size:clamp(26px,3vw,34px);margin-bottom:8px}
+h3{font-size:19px;margin:34px 0 4px}
+p{margin:8px 0;max-width:68ch}
+.mut{color:var(--mut)}
+.hero{background:linear-gradient(170deg,#ff5a1a 0%,#ff9a1f 48%,#5cc6b8 78%,#14a6c4 100%);color:#16202b}
+.hgrid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:32px;align-items:center}
+.hero p{font-size:17px;color:#1d2833}
+.shelf{display:flex;align-items:flex-end;gap:clamp(10px,2vw,22px);flex-wrap:wrap;padding:22px;border-radius:22px;background:rgba(255,255,255,.28);backdrop-filter:blur(6px)}
+.ico{display:inline-block;flex:none;padding:calc(var(--s)*.098);filter:drop-shadow(0 2px 3px rgba(0,0,0,.25))}
+.ico img{display:block;width:calc(var(--s)*.804);height:calc(var(--s)*.804);border-radius:22.4%}
+.shelf figure{margin:0;text-align:center;font-size:13px;font-weight:600}
+.now{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:20px}
+.now div{background:rgba(255,255,255,.55);border-radius:14px;padding:12px 14px;font-size:14px}
+.now b{display:block;font-size:20px}
+.key{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:10px 28px;margin-top:14px}
+.key div{border-top:2px solid var(--ink);padding-top:8px;font-size:15px}
+.key code{font:800 18px Figtree,sans-serif}
+.bar{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:10px 0;margin-top:14px;display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px;gap:2px}
+.seg button{font:600 14px Figtree,sans-serif;border:0;background:none;color:var(--ink);padding:0 14px;min-height:38px;border-radius:999px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button:focus-visible,.id:focus-visible{outline:2px solid var(--or);outline-offset:2px}
+.lab{font-size:14px;color:var(--mut);margin-right:6px}
+.grid{display:grid;gap:12px;margin-top:12px;grid-template-columns:repeat(auto-fill,minmax(var(--min),1fr))}
+.card{background:var(--tile);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;position:relative;border:2px solid transparent}
+.card.pick{border-color:var(--or);background:color-mix(in srgb,var(--or) 9%,var(--tile))}
+.id{font:800 17px Figtree,sans-serif;color:var(--ink);background:none;border:0;padding:0;cursor:copy;text-align:left}
+.note{font-size:13px;color:var(--mut);line-height:1.35}
+.tag{position:absolute;top:10px;right:10px;font-size:12px;font-weight:700;background:var(--or);color:#fff;border-radius:999px;padding:2px 9px}
+.tag.soft{background:var(--teal)}
+.aimg{display:flex;align-items:center;justify-content:center;min-height:calc(var(--as) + 8px)}
+.aimg img{width:var(--as);height:var(--as);object-fit:contain;image-rendering:auto}
+.art{display:flex;justify-content:center}
+.states{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.st{background:#fff;border-radius:10px;display:flex;flex-direction:column;align-items:center;padding:8px 4px 6px;gap:6px;font-size:12px;color:#5b6673}
+.st img{width:100%;max-width:110px;aspect-ratio:1}
+.flip{transform:scaleX(-1)}
+.btn{--b:22px;width:var(--b);height:var(--b);border-radius:50%;position:relative;flex:none;display:inline-block}
+.btn img{position:absolute;inset:16%;width:68%;height:68%}
+.btn.u{background:rgba(128,128,128,.5)}
+.btn.u.v0{background:rgba(128,128,128,.35)}.btn.u.v1{background:rgba(128,128,128,.45)}
+.btn.p{background:#212121;box-shadow:0 0 0 calc(var(--b)*.091) var(--or) inset,0 1px 3px rgba(0,0,0,.35)}
+.btn.p img{inset:20.5%;width:59%;height:59%}
+.btn.p.v0{background:#ff9500;box-shadow:0 1px 3px rgba(0,0,0,.3)}.btn.p.v0 img,.btn.u.v0 img{inset:22%;width:56%;height:56%}
+.btn.p.v1{background:#212b4d;box-shadow:0 1px 3px rgba(0,0,0,.35)}.btn.p.v1 img{inset:16%;width:68%;height:68%}
+.btn.photo{overflow:hidden;background:none}.btn.photo img{inset:0;width:100%;height:100%;border-radius:50%}
+.btn.p.photo img{inset:9%;width:82%;height:82%}.btn.p.photo{background:var(--or)}
+.btn.disc{background:none;box-shadow:none}.btn.disc img,.btn.p.disc img{inset:0;width:100%;height:100%;border-radius:50%}
+.btn.u.c3{background:#f4f1ec;box-shadow:0 0 0 1px rgba(0,0,0,.18) inset}.btn.p.c3{background:#f4f1ec}
+.big .btn{--b:66px}
+.big .real,.small .bigonly{display:none}
+.bbtns{display:flex;justify-content:center;gap:18px;padding:4px 0}
+.tb{height:28px;border-radius:9px 9px 0 0;display:flex;align-items:center;gap:7px;padding:0 4px 0 9px;font-size:13px;font-weight:600}
+.tb.l{background:linear-gradient(#efefef,#e2e2e2);color:#3a3a3a;box-shadow:0 0 0 .5px rgba(0,0,0,.2)}
+.tb.d{background:#2d2d2f;color:#d8d8d8;box-shadow:0 0 0 .5px rgba(255,255,255,.12)}
+.tl{width:12px;height:12px;border-radius:50%;flex:none}
+.tl:nth-child(1){background:#ff5f57}.tl:nth-child(2){background:#febc2e}.tl:nth-child(3){background:#28c840}
+.tb span.t{flex:1;text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.mb{height:24px;display:flex;align-items:center;justify-content:flex-end;gap:14px;padding:0 10px;font-size:13px;border-radius:6px}
+.mb.l{background:#ececec;color:#222}.mb.d{background:#1f1f21;color:#eee}
+.mb img{width:18px;height:18px}
+.real{display:grid;gap:6px}
+.ladder{display:grid;grid-template-columns:max-content repeat(4,minmax(0,1fr));gap:10px 14px;align-items:center;margin-top:14px;background:var(--tile);border-radius:14px;padding:16px;overflow-x:auto}
+.ladder .h{font-size:13px;color:var(--mut);font-weight:600}
+.ladder .cell{display:flex;gap:8px;align-items:center;padding:8px;border-radius:9px;background:linear-gradient(#efefef,#e2e2e2)}
+.notes{background:var(--tile)}
+.notes h3{margin-top:22px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:999px;font-weight:600;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:760px){.hgrid{grid-template-columns:minmax(0,1fr)}.now{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.ladder{grid-template-columns:max-content repeat(4,auto)}}
+</style>
+</head>
+<body>
+<header class="band hero"><div class="in hgrid">
+  <div>
+    <h1>Perch icon archive</h1>
+    <p>Every app icon and every title bar button tried since November 2026, numbered so you can point at one. Click an ID to copy it.</p>
+    <div class="now">
+      <div>In the Dock<b>A5O2</b>chosen 18 Nov</div>
+      <div>On title bars<b>V3</b>since 20 Nov</div>
+      <div>Came from<b>A4P4</b>its own idea</div>
+    </div>
+  </div>
+  <div class="shelf" id="shelf"></div>
+</div></header>
+
+<section class="band"><div class="in">
+  <h2>How the IDs work</h2>
+  <p class="mut">Letter, round, who drew it, number. The prompts for every round are in <code>docs/branding/archive/briefs</code>. <b>B3N3</b> is a bird glyph from round three, by N, the third on its sheet.</p>
+  <div class="key">
+    <div><code>A</code> app icon (Dock)<br><code>B</code> bird glyph, a flying and a perched pair</div>
+    <div><code>V0–V3</code> the buttons that actually shipped<br><code>C</code> a colour button, a pair like B</div>
+    <div><code>0–6</code> the round, 0 being WindowPin<br><code>P N O F</code> one image model each &nbsp;<code>H</code> drawn by hand</div>
+  </div>
+</div></section>
+
+<section class="band" id="apps" style="padding-top:0"><div class="in">
+  <h2>App icons</h2>
+  <p class="mut">Newest round first. The orange frame is what ships; the teal tag is the concept it came from.</p>
+  <div class="bar" role="group" aria-label="App icon size"><span class="lab">Size</span>
+    <span class="seg" data-ctl="asize"><button data-v="168" aria-pressed="true">Large</button><button data-v="64" aria-pressed="false">Dock 64</button><button data-v="32" aria-pressed="false">Finder 32</button></span></div>
+  <div id="appRounds"></div>
+</div></section>
+
+<section class="band" id="buttons" style="padding-top:0"><div class="in">
+  <h2>Title bar buttons</h2>
+  <p class="mut">The button sits on a window's title bar, 22 points across; the glyph inside is about 14. The menu bar uses the same bird at 18.</p>
+  <div class="bar" role="group" aria-label="Button view"><span class="lab">Size</span>
+    <span class="seg" data-ctl="bsize"><button data-v="big" aria-pressed="true">Large</button><button data-v="small" aria-pressed="false">Real size</button></span>
+    <span class="lab">Facing</span>
+    <span class="seg" data-ctl="face"><button data-v="as" aria-pressed="true">As drawn</button><button data-v="l" aria-pressed="false">Left</button><button data-v="r" aria-pressed="false">Right</button></span></div>
+  <div id="bwrap" class="big">
+    <h3>What shipped</h3><p class="mut">In order. V0 is WindowPin's own pin, redrawn here because a web page cannot draw Apple's symbol.</p>
+    <div class="grid" style="--min:250px" id="gV"></div>
+    <h3>Colour, as a choice</h3><p class="mut">Nothing like this has shipped. C6H1 and C6H2 put the Dock painting on the button and C6H3 paints V3 like the Dock bird; the rest are round six, from four models.</p>
+    <div class="grid" style="--min:250px" id="gC"></div>
+    <h3>Round six: bird + pin</h3><p class="mut">A robin that also says pinned in place. B6H are quick hand sketches; the rest are four models given those sketches, WindowPin's pin and V3. Shown as drawn: the facing toggle leaves them alone.</p>
+    <div class="grid" style="--min:250px" id="gX"></div>
+    <div class="ladder" id="ladder"></div>
+    <h3>Round three</h3><p class="mut">Slim and swift, one touch of orange. Rows of each sheet: solid, line art, orange breast.</p>
+    <div class="grid" style="--min:250px" id="g3"></div>
+    <h3>Round two</h3><p class="mut">Side-on songbirds, four styles from each model, and two robins drawn by hand (B2H).</p>
+    <div class="grid" style="--min:250px" id="g2"></div>
+    <h3>Round one</h3><p class="mut">Drawn by hand. Spread wings seen from the front did not read at menu bar size.</p>
+    <div class="grid" style="--min:250px" id="g1"></div>
+  </div>
+</div></section>
+
+<section class="band notes"><div class="in">
+  <h2>Where this leaves the button</h2>
+  <div id="notes">
+    <p class="mut">Renamed since the first version of this page: X1–X4 are now B6H1–B6H4, and C1–C3 are C6H1–C6H3.</p>
+    <h3>A colourful option</h3>
+    <p>Not built yet. The button is drawn from vectors, so C6H3 would be a second fill, not new art, and a Settings choice between it and V3 is small. The painted Dock art (C6H1, C6H2) and most of round six's painted discs turn to an orange blob at real size; the flat ones with a bold outline (C6O1, C6O3) hold up best. Any of them would be redrawn as vectors before shipping.</p>
+    <h3>Bigger</h3>
+    <p>The ladder draws a few candidates from today's 22 up to 36. Bigger buys detail but covers more of other apps' title bars, which is the cost Perch has worked hardest to avoid.</p>
+    <h3>Bird + pin</h3>
+    <p>Every model landed on the same two ideas: the robin's body as the pin's head with a needle below (B6O1, B6O3, B6N9), and a head-on robin face as the pin head that tips and pushes in, WindowPin's motion (B6O2, B6O6, B6N5). The head-on face is the clearest pin at 22 points and the weakest robin; the side-on body is the reverse. A robin perched on a tack (B6N7) is too much to fit.</p>
+  </div>
+</div></section>
+<div class="toast" id="toast" role="status"></div>
+
+<script>window.ARCHIVE={"apps": [{"id": "A5P1", "round": 5, "note": "Gemini take 1", "tag": null}, {"id": "A5P2", "round": 5, "note": "Gemini take 2", "tag": null}, {"id": "A5O1", "round": 5, "note": "GPT take 1", "tag": null}, {"id": "A5O2", "round": 5, "note": "GPT take 2: biggest bird, boldest title bar", "tag": "chosen"}, {"id": "A4P1", "round": 4, "note": "Dusk", "tag": null}, {"id": "A4P2", "round": 4, "note": "Sky", "tag": null}, {"id": "A4P3", "round": 4, "note": "Cream", "tag": null}, {"id": "A4P4", "round": 4, "note": "Its own idea: orange to teal", "tag": "concept"}, {"id": "A4N1", "round": 4, "note": "Dusk", "tag": null}, {"id": "A4N2", "round": 4, "note": "Sky", "tag": null}, {"id": "A4N3", "round": 4, "note": "Cream", "tag": null}, {"id": "A4N4", "round": 4, "note": "Forest night", "tag": null}, {"id": "A4O1", "round": 4, "note": "Dusk", "tag": null}, {"id": "A4O2", "round": 4, "note": "Sky", "tag": null}, {"id": "A4O3", "round": 4, "note": "Cream", "tag": null}, {"id": "A4O4", "round": 4, "note": "Teal to gold", "tag": null}, {"id": "A3P1", "round": 3, "note": "Flat on blue", "tag": null}, {"id": "A3P2", "round": 3, "note": "Gold line on navy", "tag": null}, {"id": "A3P3", "round": 3, "note": "Outlined on cream", "tag": null}, {"id": "A3P4", "round": 3, "note": "Copper on charcoal", "tag": null}, {"id": "A3N1", "round": 3, "note": "Flat on blue", "tag": null}, {"id": "A3N2", "round": 3, "note": "Gold line on navy", "tag": null}, {"id": "A3N3", "round": 3, "note": "Bold on cream", "tag": null}, {"id": "A3N4", "round": 3, "note": "Glass on teal", "tag": null}, {"id": "A3O1", "round": 3, "note": "Flat on blue", "tag": null}, {"id": "A3O2", "round": 3, "note": "Gold line on navy", "tag": null}, {"id": "A3O3", "round": 3, "note": "Bold on cream", "tag": null}, {"id": "A3O4", "round": 3, "note": "Dusk glass", "tag": null}, {"id": "A2P1", "round": 2, "note": "Frosted glass robin", "tag": null}, {"id": "A2P2", "round": 2, "note": "Kawaii on a cloud", "tag": null}, {"id": "A2P3", "round": 2, "note": "Woodcut", "tag": null}, {"id": "A2P4", "round": 2, "note": "Line art", "tag": null}, {"id": "A2P5", "round": 2, "note": "Oil painting, gilt frame", "tag": null}, {"id": "A2P6", "round": 2, "note": "Paper fold", "tag": null}, {"id": "A2N1", "round": 2, "note": "Glass, aurora", "tag": null}, {"id": "A2N2", "round": 2, "note": "Cartoon", "tag": null}, {"id": "A2N3", "round": 2, "note": "Linocut", "tag": null}, {"id": "A2N4", "round": 2, "note": "Gold line on navy", "tag": null}, {"id": "A2N5", "round": 2, "note": "Painterly", "tag": null}, {"id": "A2N6", "round": 2, "note": "Frosted window", "tag": null}, {"id": "A2O1", "round": 2, "note": "Flat blue", "tag": null}, {"id": "A2O2", "round": 2, "note": "Storybook", "tag": null}, {"id": "A2O3", "round": 2, "note": "Woodcut on black", "tag": null}, {"id": "A2O4", "round": 2, "note": "Line art", "tag": null}, {"id": "A2O5", "round": 2, "note": "Impressionist", "tag": null}, {"id": "A2O6", "round": 2, "note": "Glass at night", "tag": null}, {"id": "A3O4F", "round": 3, "note": "A3O4 redrawn as final art: the first robin in the Dock, too soft at small sizes", "tag": "shipped first"}, {"id": "A0W1", "round": 0, "note": "WindowPin's icon: a head-on push pin", "tag": null}, {"id": "A0W2", "round": 0, "note": "The pin tipped, before the robin", "tag": null}, {"id": "A1H01", "round": 1, "note": "Flat gradient", "tag": null}, {"id": "A1H02", "round": 1, "note": "Line art on light", "tag": null}, {"id": "A1H03", "round": 1, "note": "Kawaii", "tag": null}, {"id": "A1H04", "round": 1, "note": "Paper fold", "tag": null}, {"id": "A1H05", "round": 1, "note": "Woodcut", "tag": null}, {"id": "A1H06", "round": 1, "note": "Stained glass", "tag": null}, {"id": "A1H07", "round": 1, "note": "Mid-century", "tag": null}, {"id": "A1H08", "round": 1, "note": "Ukiyo-e", "tag": null}, {"id": "A1H09", "round": 1, "note": "Pixel art", "tag": null}, {"id": "A1H10", "round": 1, "note": "Bauhaus", "tag": null}, {"id": "A1H11", "round": 1, "note": "Neon line", "tag": null}, {"id": "A1H12", "round": 1, "note": "Isometric ledge", "tag": null}, {"id": "A1H13", "round": 1, "note": "Watercolour", "tag": null}], "glyphs": [{"id": "B3P1", "round": 3, "note": "Swift, solid", "face": ["r", "r"], "tag": null, "button": "ring"}, {"id": "B3P2", "round": 3, "note": "Swift, line art", "face": ["r", "r"], "tag": null, "button": "ring"}, {"id": "B3P3", "round": 3, "note": "Swift, orange breast", "face": ["r", "r"], "tag": null, "button": "ring"}, {"id": "B3N1", "round": 3, "note": "Solid", "face": ["r", "r"], "tag": null, "button": "ring"}, {"id": "B3N2", "round": 3, "note": "Line art", "face": ["r", "r"], "tag": null, "button": "ring"}, {"id": "B3N3", "round": 3, "note": "Orange breast", "face": ["r", "r"], "tag": "source of V3", "button": "ring"}, {"id": "B3O1", "round": 3, "note": "Slim, solid", "face": ["r", "r"], "tag": null, "button": "ring"}, {"id": "B3O2", "round": 3, "note": "Slim, line art", "face": ["r", "r"], "tag": null, "button": "ring"}, {"id": "B3O3", "round": 3, "note": "Slim, orange breast", "face": ["r", "r"], "tag": "source of V1", "button": "ring"}, {"id": "B2H1", "round": 2, "note": "Robin silhouette", "face": ["r", "r"], "tag": null, "button": "ring"}, {"id": "B2H2", "round": 2, "note": "Robin line art", "face": ["r", "r"], "tag": null, "button": "ring"}, {"id": "B2P1", "round": 2, "note": "Solid", "face": ["r", "l"], "tag": null, "button": "ring"}, {"id": "B2P2", "round": 2, "note": "Line art", "face": ["r", "l"], "tag": null, "button": "ring"}, {"id": "B2P3", "round": 2, "note": "Chubby", "face": ["r", "l"], "tag": null, "button": "ring"}, {"id": "B2P4", "round": 2, "note": "Geometric", "face": ["r", "l"], "tag": null, "button": "ring"}, {"id": "B2N1", "round": 2, "note": "Solid", "face": ["r", "r"], "tag": null, "button": "ring"}, {"id": "B2N2", "round": 2, "note": "Line art", "face": ["r", "r"], "tag": null, "button": "ring"}, {"id": "B2N3", "round": 2, "note": "Chubby", "face": ["r", "r"], "tag": null, "button": "ring"}, {"id": "B2N4", "round": 2, "note": "Geometric", "face": ["r", "l"], "tag": null, "button": "ring"}, {"id": "B2O1", "round": 2, "note": "Solid", "face": ["r", "r"], "tag": null, "button": "ring"}, {"id": "B2O2", "round": 2, "note": "Line art", "face": ["r", "r"], "tag": null, "button": "ring"}, {"id": "B2O3", "round": 2, "note": "Chubby, white breast", "face": ["r", "r"], "tag": null, "button": "ring"}, {"id": "B2O4", "round": 2, "note": "Geometric", "face": ["r", "r"], "tag": null, "button": "ring"}, {"id": "B1H1", "round": 1, "note": "Spread wings, line", "face": ["f", "r"], "tag": null, "button": "ring"}, {"id": "B1H2", "round": 1, "note": "Songbird, line", "face": ["f", "r"], "tag": null, "button": "ring"}, {"id": "B1H3", "round": 1, "note": "Swallow, front", "face": ["f", "r"], "tag": null, "button": "ring"}, {"id": "B1H4", "round": 1, "note": "Songbird, solid", "face": ["f", "r"], "tag": null, "button": "ring"}, {"id": "B1H5", "round": 1, "note": "Geometric, front", "face": ["f", "r"], "tag": null, "button": "ring"}, {"id": "B1H6", "round": 1, "note": "Origami", "face": ["f", "r"], "tag": null, "button": "ring"}, {"id": "B1H7", "round": 1, "note": "Chick", "face": ["f", "r"], "tag": null, "button": "ring"}, {"id": "B1H8", "round": 1, "note": "Window ledge", "face": ["f", "r"], "tag": null, "button": "ring"}, {"id": "B6H1", "round": 6, "note": "Robin pushpin: the bird is the pin's head (hand sketch)", "face": ["l", "l"], "tag": null, "button": "ring"}, {"id": "B6H2", "round": 6, "note": "Head-on robin pin, WindowPin's motion (hand sketch)", "face": ["l", "l"], "tag": null, "button": "ring"}, {"id": "B6H3", "round": 6, "note": "Needle beak: dives in to perch (hand sketch)", "face": ["l", "l"], "tag": null, "button": "ring"}, {"id": "B6H4", "round": 6, "note": "A robin on a tack (hand sketch)", "face": ["l", "l"], "tag": null, "button": "ring"}, {"id": "B6O1", "round": 6, "note": "take 1, robin body as the pin head", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6O2", "round": 6, "note": "take 1, head-on robin pin", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6O3", "round": 6, "note": "take 1, beak or feet as the pin", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6O4", "round": 6, "note": "take 1, its own idea", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6O5", "round": 6, "note": "take 2, robin body as the pin head", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6O6", "round": 6, "note": "take 2, head-on robin pin", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6O7", "round": 6, "note": "take 2, beak or feet as the pin", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6O8", "round": 6, "note": "take 2, its own idea", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6P1", "round": 6, "note": "take 1, robin body as the pin head", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6P2", "round": 6, "note": "take 1, head-on robin pin", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6P3", "round": 6, "note": "take 1, beak or feet as the pin", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6P4", "round": 6, "note": "take 1, its own idea", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6P5", "round": 6, "note": "take 2", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6P6", "round": 6, "note": "take 2", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6P7", "round": 6, "note": "take 2", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6P8", "round": 6, "note": "take 2", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6P9", "round": 6, "note": "take 2", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6P10", "round": 6, "note": "take 2", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6F1", "round": 6, "note": "take 1", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6F2", "round": 6, "note": "take 1", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6F3", "round": 6, "note": "take 1", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6F4", "round": 6, "note": "take 1", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6F5", "round": 6, "note": "take 1", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6F6", "round": 6, "note": "take 1", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6F7", "round": 6, "note": "take 1", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6F8", "round": 6, "note": "take 1", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6F9", "round": 6, "note": "take 2, robin body as the pin head", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6F10", "round": 6, "note": "take 2, head-on robin pin", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6F11", "round": 6, "note": "take 2, beak or feet as the pin", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6F12", "round": 6, "note": "take 2, its own idea", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6N1", "round": 6, "note": "take 1", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6N2", "round": 6, "note": "take 1", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6N3", "round": 6, "note": "take 1", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6N4", "round": 6, "note": "take 1", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6N5", "round": 6, "note": "take 1", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6N6", "round": 6, "note": "take 1", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6N7", "round": 6, "note": "take 1", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6N8", "round": 6, "note": "take 1", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6N9", "round": 6, "note": "take 2, robin body as the pin head", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6N10", "round": 6, "note": "take 2, head-on robin pin", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6N11", "round": 6, "note": "take 2, beak or feet as the pin", "face": ["f", "f"], "tag": null, "button": "ring"}, {"id": "B6N12", "round": 6, "note": "take 2, its own idea", "face": ["f", "f"], "tag": null, "button": "ring"}], "colours": [{"id": "C6H1", "note": "The whole Dock painting in the disc", "face": ["r", "r"], "kind": "photo", "photo": "C6H1"}, {"id": "C6H2", "note": "The Dock bird, cropped close", "face": ["r", "r"], "kind": "photo", "photo": "C6H2"}, {"id": "C6H3", "note": "V3 in the Dock colours, on a light disc", "face": ["l", "l"], "kind": "c3"}, {"id": "C6O1", "note": "take 1, light disc", "face": ["f", "f"], "kind": "disc"}, {"id": "C6O2", "note": "take 1, sky disc", "face": ["f", "f"], "kind": "disc"}, {"id": "C6O3", "note": "take 1, its own idea", "face": ["f", "f"], "kind": "disc"}, {"id": "C6O4", "note": "take 2, light disc", "face": ["f", "f"], "kind": "disc"}, {"id": "C6O5", "note": "take 2, sky disc", "face": ["f", "f"], "kind": "disc"}, {"id": "C6O6", "note": "take 2, its own idea", "face": ["f", "f"], "kind": "disc"}, {"id": "C6P1", "note": "take 1, light disc", "face": ["f", "f"], "kind": "disc"}, {"id": "C6P2", "note": "take 1, sky disc", "face": ["f", "f"], "kind": "disc"}, {"id": "C6P3", "note": "take 1, its own idea", "face": ["f", "f"], "kind": "disc"}, {"id": "C6P4", "note": "take 2", "face": ["f", "f"], "kind": "disc"}, {"id": "C6P5", "note": "take 2", "face": ["f", "f"], "kind": "disc"}, {"id": "C6P6", "note": "take 2", "face": ["f", "f"], "kind": "disc"}, {"id": "C6P7", "note": "take 2", "face": ["f", "f"], "kind": "disc"}, {"id": "C6F1", "note": "take 1", "face": ["f", "f"], "kind": "disc"}, {"id": "C6F2", "note": "take 1", "face": ["f", "f"], "kind": "disc"}, {"id": "C6F3", "note": "take 1", "face": ["f", "f"], "kind": "disc"}, {"id": "C6F4", "note": "take 1", "face": ["f", "f"], "kind": "disc"}, {"id": "C6F5", "note": "take 2", "face": ["f", "f"], "kind": "disc"}, {"id": "C6F6", "note": "take 2", "face": ["f", "f"], "kind": "disc"}, {"id": "C6F7", "note": "take 2", "face": ["f", "f"], "kind": "disc"}, {"id": "C6F8", "note": "take 2", "face": ["f", "f"], "kind": "disc"}, {"id": "C6N1", "note": "take 1", "face": ["f", "f"], "kind": "disc"}, {"id": "C6N2", "note": "take 1", "face": ["f", "f"], "kind": "disc"}, {"id": "C6N3", "note": "take 1", "face": ["f", "f"], "kind": "disc"}, {"id": "C6N4", "note": "take 1", "face": ["f", "f"], "kind": "disc"}, {"id": "C6N5", "note": "take 1", "face": ["f", "f"], "kind": "disc"}, {"id": "C6N6", "note": "take 1", "face": ["f", "f"], "kind": "disc"}, {"id": "C6N7", "note": "take 2, light disc", "face": ["f", "f"], "kind": "disc"}, {"id": "C6N8", "note": "take 2, sky disc", "face": ["f", "f"], "kind": "disc"}, {"id": "C6N9", "note": "take 2, its own idea", "face": ["f", "f"], "kind": "disc"}]};</script>
+<script>
+{
+const D = window.ARCHIVE;
+const state = {asize: 168, bsize: 'big', face: 'as'};
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const V = [
+  {id:'V0', note:'WindowPin: a pin, filled orange once pinned', face:['f','f'], kind:'v0', when:'until 18 Nov'},
+  {id:'V1', note:'Slim robin from B3O3; perched on navy at first', face:['r','r'], kind:'v1', when:'18 Nov'},
+  {id:'V2', note:'Redrawn without the bat wing; orange ring', face:['r','r'], kind:'', when:'18 Nov, later'},
+  {id:'V3', note:'Rounder robin from B3N3, turned to face left', face:['l','l'], kind:'', when:'20 Nov, today', tag:'shipping'},
+];
+const C = D.colours;
+const flip = f => state.face !== 'as' && f !== 'f' && f !== state.face ? ' flip' : '';
+const src = (g, st, v) => g.photo ? `img/${g.photo}.png` : g.kind === 'disc' ? `img/${g.id}-${st}.png` : `img/${g.id}-${st}-${v}.png`;
+const btn = (g, st) => `<span class="btn ${st === 'fly' ? 'u' : 'p'} ${g.kind || ''}"><img class="${g.photo || g.kind === 'disc' ? '' : flip(g.face[st === 'fly' ? 0 : 1]).trim()}" src="${src(g, st, 'w')}" alt=""></span>`;
+const idb = id => `<button class="id" data-id="${esc(id)}" title="Copy ${esc(id)}">${esc(id)}</button>`;
+function gcard(g) {
+  const tag = g.tag ? `<span class="tag${g.tag === 'shipping' ? '' : ' soft'}">${esc(g.tag)}</span>` : '';
+  const pick = g.tag === 'shipping' ? ' pick' : '';
+  const st = (s, lab) => `<div class="st">${g.photo || g.kind === 'disc' ? `<img src="${src(g, s)}" alt="">` : `<img class="${flip(g.face[s === 'fly' ? 0 : 1]).trim()}" src="${src(g, s, 'k')}" alt="">`}${lab}</div>`;
+  const mbi = (s, v) => g.photo || g.kind === 'disc' ? `<img src="${src(g, s)}" alt="" style="border-radius:50%">` : `<img class="${flip(g.face[s === 'fly' ? 0 : 1]).trim()}" src="${src(g, s, v)}" alt="">`;
+  return `<article class="card${pick}">${tag}${idb(g.id)}<div class="note">${esc(g.note)}${g.when ? ' · ' + esc(g.when) : ''}</div>
+    <div class="bigonly"><div class="states">${st('fly', 'unperched')}${st('perch', 'perched')}</div>
+    <div class="bbtns">${btn(g, 'fly')}${btn(g, 'perch')}</div></div>
+    <div class="real"><div class="tb l"><i class="tl"></i><i class="tl"></i><i class="tl"></i><span class="t">Notes</span>${btn(g, 'fly')}</div>
+    <div class="tb d"><i class="tl"></i><i class="tl"></i><i class="tl"></i><span class="t">Calendar</span>${btn(g, 'perch')}</div>
+    <div class="mb l"><span>Wed 2 Dec</span>${mbi('fly', 'k')}${mbi('perch', 'k')}</div>
+    <div class="mb d"><span>Wed 2 Dec</span>${mbi('fly', 'w')}${mbi('perch', 'w')}</div></div></article>`;
+}
+function ladder() {
+  const sizes = [22, 26, 30, 36];
+  const pick = id => D.glyphs.find(g => g.id === id) || C.find(g => g.id === id);
+  const rows = [V[3], pick('B6O1'), pick('B6O2'), pick('B6H2'), pick('C6H3'), pick('C6O1')].map(g => `<div class="h">${esc(g.id)}</div>` + sizes.map(s =>
+    `<div class="cell" style="--b:${s}px">${btn(g, 'fly').replace('class="btn', `style="--b:${s}px" class="btn`)}${btn(g, 'perch').replace('class="btn', `style="--b:${s}px" class="btn`)}</div>`).join('')).join('');
+  return `<div class="h">Size</div>` + sizes.map(s => `<div class="h">${s} pt${s === 22 ? ', today' : ''}</div>`).join('') + rows;
+}
+function renderButtons() {
+  for (const [el, list] of [['gV', V], ['gC', C], ['gX', D.glyphs.filter(g => g.round === 6)]]) document.getElementById(el).innerHTML = list.map(gcard).join('');
+  for (const r of [3, 2, 1]) document.getElementById('g' + r).innerHTML = D.glyphs.filter(g => g.round === r).map(gcard).join('');
+  document.getElementById('ladder').innerHTML = ladder();
+  document.getElementById('bwrap').className = state.bsize;
+}
+const briefs = {0:'Before Perch: WindowPin, the app Perch grew from.', 2:'A songbird perched on, or above, a floating window: six styles from each model.', 5:'Final art: A4P4 redrawn full bleed, seen through the real mask.', 4:'Bold for the Dock: a big bird gripping only a title bar.', 3:'The robin perched on a window, slim and swift.', 1:'The first pass, drawn by hand: thirteen styles.'};
+function renderApps() {
+  const html = [5, 4, 3, 2, 1, 0].map(r => {
+    const items = D.apps.filter(a => a.round === r);
+    const groups = [['', items]];
+    return `<h3>${['Round zero', 'Round one', 'Round two', 'Round three', 'Round four', 'Round five'][r]}</h3><p class="mut">${esc(briefs[r])}</p>` + groups.map(([t, list]) =>
+      (t ? `<p class="note" style="margin-top:12px">${t}</p>` : '') + `<div class="grid" style="--min:${state.asize > 100 ? 190 : 120}px;--as:${state.asize}px">` + list.map(a =>
+        `<article class="card${a.tag === 'chosen' ? ' pick' : ''}">${a.tag ? `<span class="tag${a.tag === 'chosen' ? '' : ' soft'}">${a.tag === 'chosen' ? 'shipping' : esc(a.tag)}</span>` : ''}${idb(a.id)}<div class="aimg"><img src="img/${esc(a.id)}.jpg" alt="${esc(a.note)}" loading="lazy"></div><div class="note">${esc(a.note)}</div></article>`).join('') + '</div>').join('');
+  }).join('');
+  document.getElementById('appRounds').innerHTML = html;
+}
+document.getElementById('shelf').innerHTML = [200, 128, 64, 32].map(s => `<figure><span class="ico" style="--s:${s}px"><img src="img/A5O2-art.jpg" alt="${s === 200 ? 'Perch app icon, A5O2' : ''}"></span><br>${s}</figure>`).join('');
+for (const seg of document.querySelectorAll('.seg')) seg.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  for (const o of seg.querySelectorAll('button')) o.setAttribute('aria-pressed', o === b);
+  const k = seg.dataset.ctl; state[k] = k === 'asize' ? +b.dataset.v : b.dataset.v;
+  k === 'asize' ? renderApps() : renderButtons();
+});
+const toast = document.getElementById('toast'); let tt;
+document.addEventListener('click', e => {
+  const b = e.target.closest('.id'); if (!b) return;
+  const show = m => { toast.textContent = m; toast.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => toast.classList.remove('on'), 1400); };
+  (navigator.clipboard ? navigator.clipboard.writeText(b.dataset.id) : Promise.reject()).then(() => show('Copied ' + b.dataset.id), () => show(b.dataset.id));
+});
+renderApps(); renderButtons();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+The attached images are references. The first is the robin glyph Perch uses today on a small circular button in each window's title bar: in flight while the window is not perched, sitting on a branch once it is. The second shows WindowPin's old button, a push pin that is upright and empty, then filled and tipped once pinned, followed by two rough sketches of mine that cross a robin with a push pin.
+
+Perch is a macOS app that keeps a live copy of a window floating above everything else. Users "perch" a window (pin it on top) and "unperch" it. I want a glyph that is still clearly a robin but also says "pinned in place", the way a push pin pushed into paper does.
+
+Design one sheet on a plain white background with 4 rows and 2 columns. Left column: the glyph for a window that is NOT perched. Right column: the same glyph once the window IS perched: the change between the two must read instantly, like a push pin going from upright to tipped and pushed in.
+Row 1: a side-on robin whose round body is the head of a push pin, a short needle below.
+Row 2: a robin seen head-on, its round head the pin head, which tips over and pushes in once perched.
+Row 3: a robin whose beak or feet are the pin.
+Row 4: your own best idea crossing a robin and a push pin.
+
+Black shapes with one touch of robin orange on the breast, nothing else. Bold, simple, no fine detail: each glyph must read at 14 pixels inside a 22 pixel circle. No text or labels anywhere.

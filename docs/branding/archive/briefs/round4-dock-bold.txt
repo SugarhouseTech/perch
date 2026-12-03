@@ -1,0 +1,12 @@
+References: the dusk Dock icon (A3O4F) and the menu bar robin (B3N3). Default three models, one take each.
+
+The attached images are references: our current app icon (a robin on a frosted window at dusk), which is too soft and vague at small sizes, and the robin glyph we use in the menu bar.
+
+Design 4 variations of a macOS app icon for an app called Perch, in a 2x2 grid on a plain light grey background, each a macOS rounded-square icon. No text or letters anywhere.
+
+Make the bird and the title bar prominent:
+- A slim, sleek robin (orange breast, slate-grey back, white belly), drawn with crisp, bold shapes and a subtle strong outline, LARGE: it fills roughly the top three fifths of the icon, centred. Not chubby.
+- Its feet visibly grip the top edge of a macOS window title bar. Show only the title bar strip, with the red, yellow and green traffic-light buttons at its left and just a sliver of the window below it, cropped by the bottom edge of the icon. Not a whole window. The title bar must read instantly as macOS.
+- Strong contrast and bold, simple shapes so the icon reads at 32 pixels. No frosted glass, haze or washed-out surfaces.
+
+Variations: (1) a dusk navy-to-peach gradient background like the reference, (2) a clean, bright blue gradient, (3) a warm cream background, (4) your own best idea.

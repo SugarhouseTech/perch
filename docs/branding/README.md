@@ -85,14 +85,18 @@ The `icon-images` skill in `.claude/skills/` walks an agent through a round.
 
 ## How the design was chosen
 
-The five rounds in November 2026 used Google Gemini Nano Banana 2.1,
-Google Gemini 3 Pro Image and OpenAI GPT-5.4 Image 2 through OpenRouter's
-chat completions API (`modalities: ["image", "text"]`).
+Every icon from these rounds, with an ID for each, the prompts and the
+references, is in [`archive/`](archive/README.md); open `archive/index.html`.
 
-1. A broad brief: menu bar glyph pairs (in flight, perched) and app icons in
-   many art styles. Spread-wing birds seen from the front did not read at
+The rounds in November 2026 used Google Gemini Nano Banana 2.1, Google
+Gemini 3 Pro Image and OpenAI GPT-5.4 Image 2 through OpenRouter's chat
+completions API (`modalities: ["image", "text"]`).
+
+1. Drawn by hand: app icons in thirteen styles and menu bar glyph pairs (in
+   flight, perched). Spread-wing birds seen from the front did not read at
    menu bar size; side-on flight did.
-2. Side-on songbirds only, in four styles.
+2. The image models: side-on songbirds only, in four styles, and a robin
+   perched on a floating window as the app icon, in six.
 3. The favourites attached as references, with the brief: slim and swift,
    never chubby, one touch of colour (the robin's breast); for the app icon,
    the same bird perched on an app window, gripping its top edge.
@@ -108,3 +112,7 @@ read as a bird at 16 points, in the menu bar and on the buttons. In
 November 2026 it was replaced by Nano Banana's rounder robin from the same
 round, turned to face left. Either way the glyph is vector paths, so it is
 crisp at every size and costs nothing to draw.
+
+A sixth round, in December 2026, explored the title bar button only: a
+robin crossed with a push pin, and a full-colour button to offer beside the
+monochrome one. Nothing from it has shipped.

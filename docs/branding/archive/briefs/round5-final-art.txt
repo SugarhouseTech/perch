@@ -1,0 +1,7 @@
+Reference: A4P4. Two takes each from google/gemini-3-pro-image and openai/gpt-5.4-image-2 (A5P1, A5P2, A5O1, A5O2); A5O2 ships.
+
+The attached image is an app icon design I've chosen. Recreate it as final production artwork: one square image, the artwork filling the whole square edge to edge, with NO rounded corners, NO border, NO drop shadow and nothing outside the art (I will apply the macOS rounded-square mask myself, which trims about 10% from each edge, so keep the bird's beak, head and tail clear of the outer tenth).
+
+Keep the same design exactly: a vivid orange background with a gradient to teal at the bottom; a large, slim robin with a slate-grey back and wing, orange breast and white belly, in a clean illustration style with a bold dark outline, filling roughly the top three fifths, centred; its feet clearly gripping the top edge of a macOS window, shown only as the window's top corner and title bar coming in from the lower right, with the red, yellow and green traffic-light buttons, cropped by the bottom edge.
+
+Crisp edges, bold shapes, strong contrast, readable at 32 pixels. No text.
