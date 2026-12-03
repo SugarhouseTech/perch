@@ -439,7 +439,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let windowID = sender.representedObject as? UInt32,
               tracker.isPinned(windowID: windowID) else { return }
         tracker.unpin(windowID: windowID, byUser: true)
-        PinFeedbackHUD.show("Unperched", windowID: pause.isPaused ? nil : windowID)
+        PinFeedbackHUD.show(PinFeedbackHUD.unperched, windowID: pause.isPaused ? nil : windowID)
     }
 
     @objc private func unpinAllAction() {
@@ -636,7 +636,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // says so; a badge under it would only be in the way.
         guard isPinned || wasPinned else { return }
         let waitsForAppSwitch = isPinned && NSWorkspace.shared.frontmostApplication?.processIdentifier == fw.ownerPID
-        let message = waitsForAppSwitch ? "Perched. Switch apps to see it." : (isPinned ? "Perched" : "Unperched")
+        let message = waitsForAppSwitch ? "Perched. Switch apps to see it." : (isPinned ? PinFeedbackHUD.perched : PinFeedbackHUD.unperched)
         PinFeedbackHUD.show(message, windowID: fw.windowID)
     }
 

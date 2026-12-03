@@ -23,10 +23,17 @@ enum PinFeedbackHUD {
         show(text, over: targetFrame(windowID: windowID))
     }
 
-    /// "Perched" is read at a glance; "Unperched: allow Screen Recording"
-    /// needs time to read, and the notice can't be brought back.
+    /// What pinning and unpinning say. Each says what changed for the window,
+    /// not just the word.
+    nonisolated static let perched = "Perched on top of other windows"
+    nonisolated static let unperched = "Unperched • Back to normal behavior"
+
+    /// The pin and unpin notices, seen every time, are taken in at a glance;
+    /// "Unperched: allow Screen Recording" needs time to read, and the notice
+    /// can't be brought back.
     nonisolated static func onScreenSeconds(for text: String) -> Double {
-        text.split(whereSeparator: \.isWhitespace).count <= 2 ? 1 : 2.5
+        if text == perched || text == unperched { return 1.5 }
+        return text.split(whereSeparator: \.isWhitespace).count <= 2 ? 1 : 2.5
     }
 
     static func show(_ text: String, over frame: NSRect) {
