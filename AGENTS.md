@@ -27,10 +27,13 @@ a user reads (menus, Settings, the setup window, the README). The code keeps
   embed Sparkle and configure the update feed before signing, notarising and
   publishing the app. Standard source builds stay free and update manually.
 - `PERCH_MAS=1` builds the sandboxed Mac App Store variant (`make mas-test`,
-  `make mas-app`, `make mas-pkg`). The sandbox blocks Accessibility, so every
-  place that differs asks `StoreBuild`; see [docs/app-store.md](docs/app-store.md).
-  A change that touches Accessibility, the hotkey or event forwarding needs
-  both flavours built and tested.
+  `make mas-app`, `make mas-pkg`); see [docs/app-store.md](docs/app-store.md).
+- `Sources/Edition.swift` names the three builds (source, direct, store) and
+  holds every decision that differs between them; a place that differs asks
+  `Edition.current` rather than a compile flag, unless the code it needs is
+  compiled out. `make test-all` tests all three. Run it for a change that
+  touches Accessibility, the hotkey, event forwarding, licensing, updates or
+  anything a build shows differently.
 - The debug log is turned on with
   `defaults write tech.sugarhouse.Perch debugLogging -bool true` and written to
   `~/Library/Logs/Perch/perch.log`.

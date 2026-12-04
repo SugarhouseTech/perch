@@ -43,7 +43,7 @@ INSTALL_DIR      ?= /Applications
 LSREGISTER       := /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 PLISTBUDDY       := /usr/libexec/PlistBuddy
 
-.PHONY: app install run test clean mas-test mas-app mas-run mas-install mas-pkg
+.PHONY: app install run test test-all clean mas-test mas-app mas-run mas-install mas-pkg
 
 # Unit tests: the logic, with no windows, permissions or screen capture.
 # Swift Testing runs them in parallel; the older XCTest suites run alongside.
@@ -112,6 +112,11 @@ MAS_PROFILE      ?=
 
 mas-test:
 	PERCH_MAS=1 swift test --scratch-path $(MAS_SCRATCH)
+
+# All three builds (see Sources/Edition.swift), each with its own build folder
+# so none rebuilds another's.
+test-all: test mas-test
+	PERCH_DIRECT=1 swift test --scratch-path .build/direct-spm
 
 # Assemble a bundle, refusing a binary that links the private window-number
 # call: $(1) is the bundle identifier, $(2) the bundle's path, $(3) its name.

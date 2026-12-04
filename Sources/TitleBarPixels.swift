@@ -4,7 +4,7 @@ import CoreGraphics
 /// top strip, one pixel to a point.
 ///
 /// Inside the App Sandbox an app cannot be asked what lies along its title
-/// bar (see `StoreBuild`), but with Screen Recording its window can be looked
+/// bar (see `Edition`), but with Screen Recording its window can be looked
 /// at. Text, icons and controls are drawn with edges; the background between
 /// them, whatever its colour, is flat. So a point is taken where it differs
 /// from its neighbour, and the same search the full build runs over the

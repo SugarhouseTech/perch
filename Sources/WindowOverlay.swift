@@ -160,7 +160,7 @@ class WindowOverlay: NSPanel {
     /// the obvious thing and takes you to the real window. Earlier releases are
     /// unaffected and keep the old default.
     static var forwardEvents: Bool {
-        guard StoreBuild.forwardsEvents else { return false }
+        guard Edition.current.forwardsEvents else { return false }
         if let stored = UserDefaults.standard.object(forKey: "forwardEvents") as? Bool {
             return stored
         }
@@ -860,7 +860,7 @@ class WindowOverlay: NSPanel {
     var isTargetInUse: Bool {
         guard let front = NSWorkspace.shared.frontmostApplication,
               front.processIdentifier == targetPID else { return false }
-        guard StoreBuild.usesAccessibility else {
+        guard Edition.current.usesAccessibility else {
             // The app's front window is the one it has focused, which is as
             // near to its main window as the window list can say. A tab
             // group's tabs are separate windows; only the selected one is on screen.

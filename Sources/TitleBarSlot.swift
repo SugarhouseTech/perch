@@ -762,7 +762,7 @@ final class TitleBarSlotFinder {
         }
         old?.see(frame.size, title: title, at: now)
         var entry: Entry
-        if Self.shouldMeasure(old, now: now, dragging: dragging), !StoreBuild.usesAccessibility {
+        if Self.shouldMeasure(old, now: now, dragging: dragging), !Edition.current.usesAccessibility {
             // Nothing to ask: look at the window instead. Until the look comes
             // back the button stays where it was, and a window seen for the
             // first time shows none rather than one that jumps a moment later.

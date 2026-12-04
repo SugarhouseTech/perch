@@ -3,8 +3,9 @@ import Foundation
 /// Who makes Perch and where to find out more, for the About window and
 /// Settings alike.
 enum PerchInfo {
-    static let website = URL(string: "https://sugarhouse.tech/products/perch/")!
+    nonisolated static let website = URL(string: "https://sugarhouse.tech/products/perch/")!
     static let source = URL(string: "https://github.com/SugarhouseTech/perch")!
+    nonisolated static let guide = URL(string: "https://github.com/SugarhouseTech/perch/blob/main/docs/guide.md")!
     static let windowPin = URL(string: "https://github.com/PerpetualBeta/WindowPin")!
     static let supportAddress = "support@sugarhouse.tech"
     static let thanksText = (try? AttributedString(markdown:

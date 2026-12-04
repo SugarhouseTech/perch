@@ -62,7 +62,8 @@ let package = Package(
             name: "PerchTests",
             dependencies: ["Perch"],
             path: "Tests/PerchTests",
-            swiftSettings: swiftSettings + masSwiftSettings
+            // The same build flags as the app, so a test knows which build it tests.
+            swiftSettings: swiftSettings + directSwiftSettings + masSwiftSettings
         ),
     ]
 )

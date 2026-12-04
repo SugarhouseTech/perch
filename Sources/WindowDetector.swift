@@ -30,7 +30,7 @@ enum WindowDetector {
         guard frontApp.processIdentifier != myPID else { return nil }
 
         let ownerName = frontApp.localizedName ?? "Unknown"
-        guard StoreBuild.usesAccessibility else {
+        guard Edition.current.usesAccessibility else {
             return onScreenWindows().flatMap {
                 frontmostWindow(ownerPID: frontApp.processIdentifier, ownerName: ownerName, in: $0)
             }

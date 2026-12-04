@@ -90,9 +90,8 @@ private struct AboutView: View {
 
     private var links: some View {
         VStack(alignment: .leading, spacing: 10) {
-            LinkRow(symbol: "globe", title: "sugarhouse.tech/products/perch") {
-                NSWorkspace.shared.open(PerchInfo.website)
-            }
+            let help = Edition.current.helpLink
+            LinkRow(symbol: help.symbol, title: help.aboutLine) { NSWorkspace.shared.open(help.url) }
             LinkRow(symbol: "envelope", title: PerchInfo.supportAddress) {
                 NSWorkspace.shared.open(PerchInfo.supportMail)
             }

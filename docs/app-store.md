@@ -2,7 +2,7 @@
 
 `PERCH_MAS=1` builds Perch for the Mac App Store. It is the same source as the
 full app, with the differences below decided in one place,
-`Sources/StoreBuild.swift`, and in a few `#if PERCH_MAS` blocks.
+`Sources/Edition.swift`, and in a few `#if PERCH_MAS` blocks.
 
 ## Why it differs
 
@@ -83,9 +83,13 @@ Sparkle and licensing are absent, as in any build without `PERCH_DIRECT`.
   windows the user perches.
 - **Paying elsewhere.** Nothing in the store build may point to another way
   to buy (guideline 3.1.1): Settings thanks the buyer instead of the source
-  build's "Buy Perch". The Perch website link stays, for help; if the page it
-  opens leads with buying the download, review may object to that too.
+  build's "Buy Perch", and its help link opens the guide on GitHub rather
+  than the website's page for Perch, which sells the download
+  (`Edition.helpLink`, with a test). Two links remain one step from a price:
+  the guide links the README, which says what the download costs, and "Source
+  on GitHub" opens the README. If review objects, a help page on
+  sugarhouse.tech that does not sell is the fix: point `PerchInfo.guide` at it.
 - **Forwarding, if it is ever added back.** Posting events works in the sandbox
   with the PostEvent permission, but a clipboard manager was refused twice
   under 2.4.5 for exactly that ([thread 820594](https://developer.apple.com/forums/thread/820594)).
-  `StoreBuild.forwardsEvents` is the switch.
+  `Edition.forwardsEvents` is the switch.

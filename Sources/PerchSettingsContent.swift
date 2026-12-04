@@ -138,8 +138,8 @@ struct PerchSettingsContent: View {
         // defaults setting, `captureRate` (see the README).
         Section("Perched Windows") {
             // The store build cannot send anything on to the real window
-            // (see `StoreBuild.forwardsEvents`): a click always opens it.
-            if StoreBuild.forwardsEvents {
+            // (see `Edition.forwardsEvents`): a click always opens it.
+            if Edition.current.forwardsEvents {
             Toggle(isOn: $forwardEvents) {
                 Text(Self.interactionTitle)
                 if #available(macOS 27, *) {
@@ -171,7 +171,7 @@ struct PerchSettingsContent: View {
         #endif
 
         Section("Permissions") {
-            if StoreBuild.usesAccessibility {
+            if Edition.current.usesAccessibility {
             PermissionRow(title: "Accessibility",
                           help: "Perch needs to identify windows, scroll, and bring windows forward.",
                           granted: accessibility.isGranted) {

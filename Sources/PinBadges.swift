@@ -183,7 +183,7 @@ final class PinBadgeController {
     private func readSettings() {
         slots.offsets = BadgeOffsets.all()
         slots.side = BadgeSide.stored(in: .standard)
-        slots.pixelCheck = StoreBuild.usesAccessibility ? PixelCheck.stored(in: .standard) : .off
+        slots.pixelCheck = Edition.current.usesAccessibility ? PixelCheck.stored(in: .standard) : .off
         onlyWhenPinned = BadgeOffsets.onlyWhenPinned()
         ignoredApps = BadgeOffsets.ignored()
     }
@@ -293,7 +293,7 @@ final class PinBadgeController {
         // Without Accessibility there is nothing to register: the badge follows
         // the mouse instead (see `BadgeSchedule`), and a window moved from the
         // keyboard is caught up with at the next click or app switch.
-        guard StoreBuild.usesAccessibility, pid != ProcessInfo.processInfo.processIdentifier else { return }
+        guard Edition.current.usesAccessibility, pid != ProcessInfo.processInfo.processIdentifier else { return }
         let now = self.now
         guard refusals.mayAsk(pid: pid, now: now) else { return }
 
@@ -482,7 +482,7 @@ final class PinBadgeController {
     private static func focusedForeignWindow() -> FocusedLookup {
         guard let app = NSWorkspace.shared.frontmostApplication,
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return .noWindow }
-        guard StoreBuild.usesAccessibility else {
+        guard Edition.current.usesAccessibility else {
             return WindowDetector.focusedWindow(of: app).map(FocusedLookup.window) ?? .noWindow
         }
         let axApp = AXUIElementCreateApplication(app.processIdentifier)

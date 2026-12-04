@@ -154,7 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// The store build leaves it to the switch in Settings: App Review does not
     /// allow an app to open at login without the user asking for it.
     nonisolated static func shouldRegisterAtLogin(firstLaunch: Bool, status: SMAppService.Status) -> Bool {
-        !StoreBuild.isSandboxed && firstLaunch && status == .notRegistered
+        Edition.current.opensAtLoginOnFirstLaunch && firstLaunch && status == .notRegistered
     }
 
     private func updateAppPause() {
@@ -526,7 +526,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         HotkeyTap.shared.binding = currentBinding
 
         // The store build's Carbon hotkey needs no permission to wait for.
-        if !tryCreateEventTap(), StoreBuild.usesAccessibility {
+        if !tryCreateEventTap(), Edition.current.usesAccessibility {
             wplog("registerHotkey: waiting for Accessibility permission…")
             startPermissionPolling()
         }

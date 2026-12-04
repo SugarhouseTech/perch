@@ -17,7 +17,7 @@ enum SetupWindow {
     static var isFirstLaunch: Bool { !UserDefaults.standard.bool(forKey: shownKey) }
 
     /// The store build never uses Accessibility, so never waits for it.
-    static var isAccessibilityGranted: Bool { !StoreBuild.usesAccessibility || AXIsProcessTrusted() }
+    static var isAccessibilityGranted: Bool { !Edition.current.usesAccessibility || AXIsProcessTrusted() }
     static var isScreenRecordingGranted: Bool { CGPreflightScreenCaptureAccess() }
     static var isMissingPermission: Bool { !isAccessibilityGranted || !isScreenRecordingGranted }
 
@@ -52,21 +52,21 @@ enum SetupWindow {
     /// Quit and start again, which is when macOS applies a Screen Recording
     /// grant made while the app was running.
     static func relaunch() {
-        #if PERCH_MAS
-        // A sandboxed app cannot run a shell; Launch Services starts the second copy.
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.createsNewApplicationInstance = true
-        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { _, _ in
-            DispatchQueue.main.async { NSApp.terminate(nil) }
+        if Edition.current == .store {
+            // A sandboxed app cannot run a shell; Launch Services starts the second copy.
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.createsNewApplicationInstance = true
+            NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { _, _ in
+                DispatchQueue.main.async { NSApp.terminate(nil) }
+            }
+            return
         }
-        #else
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/bin/sh")
         // The path is passed as an argument, not pasted into the command.
         task.arguments = ["-c", "sleep 0.5; /usr/bin/open \"$0\"", Bundle.main.bundlePath]
         try? task.run()
         NSApp.terminate(nil)
-        #endif
     }
 }
 
@@ -84,7 +84,7 @@ private struct SetupView: View {
     @AppStorage("askedScreenRecording") private var askedScreenRecording = false
 
     private var allGranted: Bool {
-        (!StoreBuild.usesAccessibility || accessibility.isGranted) && screenRecording.isGranted
+        (!Edition.current.usesAccessibility || accessibility.isGranted) && screenRecording.isGranted
     }
 
     var body: some View {
@@ -98,14 +98,14 @@ private struct SetupView: View {
                     Text(allGranted ? "Perch is ready" : "Set up Perch")
                         .font(.title2.weight(.semibold))
                         .accessibilityAddTraits(.isHeader)
-                    Text("Perch keeps a window in view above your other apps. macOS asks your permission for the \(StoreBuild.usesAccessibility ? "two things" : "one thing") that takes.")
+                    Text("Perch keeps a window in view above your other apps. macOS asks your permission for the \(Edition.current.usesAccessibility ? "two things" : "one thing") that takes.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
-            if StoreBuild.usesAccessibility {
+            if Edition.current.usesAccessibility {
             PermissionRow(
                 symbol: "keyboard",
                 title: "Accessibility",
@@ -119,7 +119,7 @@ private struct SetupView: View {
             PermissionRow(
                 symbol: "rectangle.dashed.badge.record",
                 title: "Screen Recording",
-                reason: StoreBuild.usesAccessibility
+                reason: Edition.current.usesAccessibility
                     ? "A perched window is a live picture of the real one. Perch films only the windows you perch, only while they are showing, and nothing is saved or sent anywhere."
                     // Without Accessibility, the store build sees where a
                     // title bar's buttons are by looking (`TitleBarLook`).

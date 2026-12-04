@@ -64,7 +64,7 @@ struct SettingsHeader: View {
             .foregroundStyle(.secondary)
         #else
         // A build from source has no licence of its own: point to the one
-        // that pays for Perch.
+        // that pays for Perch. Only this build links the page that sells it.
         HStack(spacing: 8) {
             Text("Like Perch? Buy a license to support it.")
                 .foregroundStyle(.secondary)
@@ -81,7 +81,7 @@ struct SettingsHeader: View {
 
     private var links: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Button("Perch Website") { NSWorkspace.shared.open(PerchInfo.website) }
+            Button(Edition.current.helpLink.title) { NSWorkspace.shared.open(Edition.current.helpLink.url) }
                 .buttonStyle(.link)
             #if PERCH_DIRECT
             Button("Manage License") { licensing.openOrders() }

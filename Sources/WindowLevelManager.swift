@@ -114,7 +114,7 @@ enum WindowLevelManager {
     static func raiseWindow(pid: pid_t, windowID: UInt32, activate: Bool) -> Bool {
         // Without Accessibility no one window can be raised; the caller
         // brings the app forward instead.
-        guard StoreBuild.usesAccessibility else { return false }
+        guard Edition.current.usesAccessibility else { return false }
         let app = AXUIElementCreateApplication(pid)
         // On the main thread, asking each of the app's windows in turn.
         AXUIElementSetMessagingTimeout(app, 0.25)
