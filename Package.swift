@@ -27,6 +27,13 @@ let directDependencies: [Package.Dependency] = direct
 let directTargetDependencies: [Target.Dependency] = direct
     ? [.product(name: "Sparkle", package: "Sparkle")] : []
 let directSwiftSettings: [SwiftSetting] = direct ? [.define("PERCH_DIRECT")] : []
+// The Mac App Store build is built with PERCH_MAS=1. It runs in the App
+// Sandbox, where the Accessibility API does not work, so it finds windows
+// through the window list instead and asks only for Screen Recording. It has
+// neither Sparkle nor licensing: the store sells and updates it.
+let mas = Context.environment["PERCH_MAS"] == "1"
+precondition(!(direct && mas), "PERCH_DIRECT and PERCH_MAS are different builds; set one.")
+let masSwiftSettings: [SwiftSetting] = mas ? [.define("PERCH_MAS")] : []
 // The release script copies Sparkle into Contents/Frameworks.
 let directLinkerSettings: [LinkerSetting] = direct
     ? [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])] : []
@@ -43,7 +50,7 @@ let package = Package(
             // An app runs on the main thread unless it says otherwise. The
             // pure logic (see AGENTS.md) is marked `nonisolated`, so tests
             // and background queues can call it directly.
-            swiftSettings: swiftSettings + [.defaultIsolation(MainActor.self)] + directSwiftSettings,
+            swiftSettings: swiftSettings + [.defaultIsolation(MainActor.self)] + directSwiftSettings + masSwiftSettings,
             linkerSettings: directLinkerSettings + [
                 .linkedFramework("AppKit"),
                 .linkedFramework("ApplicationServices"),
@@ -55,7 +62,7 @@ let package = Package(
             name: "PerchTests",
             dependencies: ["Perch"],
             path: "Tests/PerchTests",
-            swiftSettings: swiftSettings
+            swiftSettings: swiftSettings + masSwiftSettings
         ),
     ]
 )

@@ -54,3 +54,46 @@ import Testing
         #expect(match([window(1, bounds: first), window(2, title: "Shell", bounds: second)]) == 1)
     }
 }
+
+/// The store build, which cannot ask an app for its focused window, takes the
+/// app's front ordinary window from the window list.
+@Suite struct FrontmostWindowTests {
+    private let big = CGRect(x: 0, y: 0, width: 800, height: 600)
+
+    private func window(_ id: CGWindowID, pid: pid_t = 20, layer: Int = 0,
+                        alpha: Double = 1, bounds: CGRect? = nil) -> [String: Any] {
+        [
+            kCGWindowNumber as String: id,
+            kCGWindowBounds as String: (bounds ?? big).dictionaryRepresentation as NSDictionary,
+            kCGWindowOwnerPID as String: pid,
+            kCGWindowLayer as String: layer,
+            kCGWindowAlpha as String: alpha,
+        ]
+    }
+
+    private func front(_ list: [[String: Any]]) -> CGWindowID? {
+        WindowDetector.frontmostWindow(ownerPID: 20, ownerName: "Notes", in: list)?.windowID
+    }
+
+    @Test func takesTheAppsFrontOrdinaryWindow() {
+        #expect(front([window(1, pid: 99), window(2), window(3)]) == 2)
+    }
+
+    enum Skipped: CaseIterable, Sendable { case otherApp, panelLayer, invisible, paletteSized }
+
+    @Test(arguments: Skipped.allCases)
+    func skipsWindowsNobodyMeansToPerch(kind: Skipped) {
+        let skipped = switch kind {
+        case .otherApp: window(1, pid: 99)
+        case .panelLayer: window(1, layer: 3)
+        case .invisible: window(1, alpha: 0)
+        case .paletteSized: window(1, bounds: CGRect(x: 0, y: 0, width: 40, height: 300))
+        }
+        #expect(front([skipped, window(2)]) == 2)
+    }
+
+    @Test func noOrdinaryWindowIsNoAnswer() {
+        #expect(front([]) == nil)
+        #expect(front([window(1, layer: 8), window(2, pid: 4)]) == nil)
+    }
+}

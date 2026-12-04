@@ -137,6 +137,9 @@ struct PerchSettingsContent: View {
         // windows, and nobody could tell what to set it to. It is still a
         // defaults setting, `captureRate` (see the README).
         Section("Perched Windows") {
+            // The store build cannot send anything on to the real window
+            // (see `StoreBuild.forwardsEvents`): a click always opens it.
+            if StoreBuild.forwardsEvents {
             Toggle(isOn: $forwardEvents) {
                 Text(Self.interactionTitle)
                 if #available(macOS 27, *) {
@@ -148,6 +151,7 @@ struct PerchSettingsContent: View {
             // so VoiceOver reads both, in that order.
             .accessibilityLabel(Self.interactionTitle)
             .accessibilityHint("Vertical scrolling in apps that support it through Accessibility.")
+            }
 
             Toggle("Show perched windows on every desktop", isOn: $pinToAllSpaces)
             .onChange(of: pinToAllSpaces) { _, _ in
@@ -167,11 +171,13 @@ struct PerchSettingsContent: View {
         #endif
 
         Section("Permissions") {
+            if StoreBuild.usesAccessibility {
             PermissionRow(title: "Accessibility",
                           help: "Perch needs to identify windows, scroll, and bring windows forward.",
                           granted: accessibility.isGranted) {
                 Button(PerchPermissionActions.accessibilityButtonTitle(hasAsked: askedAccessibility),
                        action: PerchPermissionActions.requestAccessibility)
+            }
             }
 
             PermissionRow(title: "Screen Recording",

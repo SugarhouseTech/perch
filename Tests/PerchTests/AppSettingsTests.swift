@@ -8,7 +8,14 @@ import Testing
           [SMAppService.Status.notRegistered, .enabled, .requiresApproval, .notFound])
     func openAtLoginDefaultsOnOnlyForANewInstall(firstLaunch: Bool, status: SMAppService.Status) {
         #expect(AppDelegate.shouldRegisterAtLogin(firstLaunch: firstLaunch, status: status)
-                == (firstLaunch && status == .notRegistered))
+                == (firstLaunch && status == .notRegistered && !StoreBuild.isSandboxed))
+    }
+
+    /// App Review requires the user's consent first, so a new install of the
+    /// store build is never opened at login by itself.
+    @Test func storeBuildNeverOpensAtLoginByItself() {
+        let newInstall = AppDelegate.shouldRegisterAtLogin(firstLaunch: true, status: .notRegistered)
+        #expect(newInstall == !StoreBuild.isSandboxed)
     }
 
     @Test(arguments: [

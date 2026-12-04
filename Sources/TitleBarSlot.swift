@@ -421,6 +421,28 @@ final class TitleBarSlotFinder {
 
     func beginPass() { nextRecheckAt = nil }
 
+    /// Forget the least recently used window before remembering a new one.
+    private func makeRoom() {
+        guard cache.count >= Self.capacity,
+              let oldest = cache.min(by: { $0.value.usedAt < $1.value.usedAt })?.key else { return }
+        cache[oldest] = nil
+    }
+
+    /// The answer for a window that cannot be asked about its title bar: the
+    /// chosen end, at the height most title bars centre their contents on.
+    /// Beside the traffic lights is clear in nearly every window; the right
+    /// end often holds a toolbar's buttons, which the badge may then cover.
+    nonisolated static func unmeasuredEntry(size: CGSize, end: BadgeSide, badge: CGFloat,
+                                            at now: TimeInterval) -> Entry {
+        let right = switch end {
+        case .right: TitleBarSlot.margin
+        case .left: size.width - TitleBarSlot.leftExclusion - badge
+        }
+        // No room between the traffic lights and the right edge: no badge.
+        return Entry(size: size, right: right >= TitleBarSlot.margin ? right : nil, top: BadgeSpot.fallbackTop, sure: true,
+                     topFound: false, tries: 1, at: now)
+    }
+
     /// Where on the window to place the badge.
     func spot(pid: pid_t, windowID: UInt32, frame: NSRect, side: CGFloat) -> BadgeSpot? {
         let now = ProcessInfo.processInfo.systemUptime
@@ -439,7 +461,12 @@ final class TitleBarSlotFinder {
         }
         old?.see(frame.size, at: now)
         var entry: Entry
-        if Self.shouldMeasure(old, now: now, dragging: dragging) {
+        if Self.shouldMeasure(old, now: now, dragging: dragging), !StoreBuild.usesAccessibility {
+            // Nothing to ask: the spot follows from the size and the side, and
+            // is final, so it is worked out again only when the size changes.
+            entry = Self.unmeasuredEntry(size: frame.size, end: self.side, badge: side, at: now)
+            if old == nil { makeRoom() }
+        } else if Self.shouldMeasure(old, now: now, dragging: dragging) {
             let previous = old.flatMap { $0.size == frame.size ? $0 : nil }
             let earlier = previous.flatMap { $0.tries > 0 ? $0 : nil }
             let tries = (earlier?.tries ?? 0) + 1
@@ -469,10 +496,7 @@ final class TitleBarSlotFinder {
                               probed: false,
                               topFound: topFound, tries: tries, at: finished)
             }
-            if old == nil, cache.count >= Self.capacity,
-               let oldest = cache.min(by: { $0.value.usedAt < $1.value.usedAt })?.key {
-                cache[oldest] = nil
-            }
+            if old == nil { makeRoom() }
         } else {
             entry = old!
         }
@@ -807,7 +831,9 @@ nonisolated enum BadgeSide: String, CaseIterable, Sendable {
     case left
 
     static let key = "badgeSide"
-    static let `default`: BadgeSide = .right
+    /// The store build cannot see a toolbar's buttons, and the left end is the
+    /// one nearly every title bar leaves clear.
+    static let `default`: BadgeSide = StoreBuild.usesAccessibility ? .right : .left
 
     static func stored(in defaults: UserDefaults) -> BadgeSide {
         defaults.string(forKey: key).flatMap(BadgeSide.init(rawValue:)) ?? .default

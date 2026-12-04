@@ -26,6 +26,11 @@ a user reads (menus, Settings, the setup window, the README). The code keeps
   sold at sugarhouse.tech. The release scripts live outside this repo. They
   embed Sparkle and configure the update feed before signing, notarising and
   publishing the app. Standard source builds stay free and update manually.
+- `PERCH_MAS=1` builds the sandboxed Mac App Store variant (`make mas-test`,
+  `make mas-app`, `make mas-pkg`). The sandbox blocks Accessibility, so every
+  place that differs asks `StoreBuild`; see [docs/app-store.md](docs/app-store.md).
+  A change that touches Accessibility, the hotkey or event forwarding needs
+  both flavours built and tested.
 - The debug log is turned on with
   `defaults write tech.sugarhouse.Perch debugLogging -bool true` and written to
   `~/Library/Logs/Perch/perch.log`.

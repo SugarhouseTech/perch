@@ -6,6 +6,13 @@
 #   make install   build it and copy it to /Applications
 #   make clean     remove the built apps
 #
+#   make mas-test  unit tests of the Mac App Store build (PERCH_MAS=1)
+#   make mas-app   build .build/mas/Perch.app, sandboxed, to try locally
+#   make mas-run   build it and open it
+#   make mas-install  build it and copy it to /Applications/Perch-MAS.app
+#   make mas-pkg   build the signed installer package for App Store Connect
+#                  (see docs/app-store.md)
+#
 # Needs nothing beyond the Xcode 26 command line tools (Swift 6.2) or later.
 
 BUNDLE_NAME      := Perch
@@ -36,7 +43,7 @@ INSTALL_DIR      ?= /Applications
 LSREGISTER       := /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 PLISTBUDDY       := /usr/libexec/PlistBuddy
 
-.PHONY: app install run test clean
+.PHONY: app install run test clean mas-test mas-app mas-run mas-install mas-pkg
 
 # Unit tests: the logic, with no windows, permissions or screen capture.
 # Swift Testing runs them in parallel; the older XCTest suites run alongside.
@@ -74,4 +81,90 @@ run: app
 	open "$(LOCAL_APP)"
 
 clean:
-	rm -rf .build/local
+	rm -rf .build/local .build/mas
+
+# ---------------------------------------------------------------------------
+# Mac App Store build. PERCH_MAS=1 compiles the sandboxed variant: no
+# Accessibility, no private API, a Carbon hotkey, Screen Recording only. It
+# builds in its own scratch folder so switching flavours does not rebuild the
+# other one from scratch, and for both Apple silicon and Intel.
+
+MAS_SCRATCH      := .build/mas-spm
+MAS_APP          := .build/mas/$(PRODUCT_NAME)
+# The local build is named apart too, so System Settings lists it as itself.
+MAS_LOCAL_NAME   := Perch-MAS
+MAS_LOCAL_APP    := .build/mas/$(MAS_LOCAL_NAME).app
+MAS_PKG          := .build/mas/Perch.pkg
+MAS_ENTITLEMENTS := Perch-MAS.entitlements
+MAS_BUILD        := PERCH_MAS=1 swift build -c release --product $(SPM_PRODUCT) --scratch-path $(MAS_SCRATCH) --arch arm64 --arch x86_64
+# The local build has an identifier of its own, so its sandbox container and
+# its Screen Recording grant stay apart from an installed copy of Perch.
+MAS_LOCAL_BUNDLE_ID ?= $(BUNDLE_ID).sandboxed
+# For the store: the identifier registered in App Store Connect, the team, an
+# "Apple Distribution" identity, a "3rd Party Mac Developer Installer" (or
+# "Mac Installer Distribution") identity, and the Mac App Store provisioning
+# profile. Set them in local.mk.
+MAS_BUNDLE_ID    ?= $(BUNDLE_ID)
+MAS_TEAM_ID      ?=
+MAS_APP_SIGN_ID  ?=
+MAS_PKG_SIGN_ID  ?=
+MAS_PROFILE      ?=
+
+mas-test:
+	PERCH_MAS=1 swift test --scratch-path $(MAS_SCRATCH)
+
+# Assemble a bundle, refusing a binary that links the private window-number
+# call: $(1) is the bundle identifier, $(2) the bundle's path, $(3) its name.
+define mas_bundle
+	$(MAS_BUILD) && \
+	BIN="$$($(MAS_BUILD) --show-bin-path)/$(SPM_PRODUCT)" && \
+	if nm -u "$$BIN" | grep -q '_AXUIElementGetWindow'; then echo "error: private API in the store build" >&2; exit 1; fi && \
+	rm -rf "$(2)" && \
+	mkdir -p "$(2)/Contents/MacOS" "$(2)/Contents/Resources" && \
+	cp "$$BIN" "$(2)/Contents/MacOS/$(BUNDLE_NAME)" && \
+	cp -R Resources/ "$(2)/Contents/Resources/" && \
+	cp Info.plist "$(2)/Contents/Info.plist" && \
+	$(PLISTBUDDY) -c "Set :CFBundleIdentifier $(1)" \
+		-c "Set :CFBundleName $(3)" -c "Set :CFBundleDisplayName $(3)" \
+		-c "Add :LSApplicationCategoryType string public.app-category.productivity" \
+		-c "Add :ITSAppUsesNonExemptEncryption bool false" \
+		-c "Add :NSHumanReadableCopyright string Copyright © Sugarhouse Tech LLC" \
+		"$(2)/Contents/Info.plist"
+endef
+
+mas-app:
+	$(call mas_bundle,$(MAS_LOCAL_BUNDLE_ID),$(MAS_LOCAL_APP),$(MAS_LOCAL_NAME)) && \
+	codesign --force --sign "$(LOCAL_SIGN_ID)" $(LOCAL_SIGN_FLAGS) --entitlements $(MAS_ENTITLEMENTS) "$(MAS_LOCAL_APP)" && \
+	codesign --verify --strict "$(MAS_LOCAL_APP)" && \
+	codesign -d --entitlements - "$(MAS_LOCAL_APP)" 2>/dev/null | grep -q app-sandbox && \
+	echo "Built $(MAS_LOCAL_APP) (sandboxed, $(MAS_LOCAL_BUNDLE_ID))"
+
+mas-run: mas-app
+	pkill -f "$(CURDIR)/$(MAS_LOCAL_APP)/Contents/MacOS/" && sleep 1 || true; \
+	open "$(MAS_LOCAL_APP)"
+
+# Installed like the full app, and the build folder's copy unregistered, so
+# Spotlight and System Settings know only the one in /Applications.
+mas-install: mas-app
+	pkill -f "/$(MAS_LOCAL_NAME).app/Contents/MacOS/" && sleep 1 || true; \
+	rm -rf "$(INSTALL_DIR)/$(MAS_LOCAL_NAME).app" && \
+	ditto "$(MAS_LOCAL_APP)" "$(INSTALL_DIR)/$(MAS_LOCAL_NAME).app" && \
+	( $(LSREGISTER) -u "$(CURDIR)/$(MAS_LOCAL_APP)" >/dev/null 2>&1 || true ) && \
+	echo "Installed $(INSTALL_DIR)/$(MAS_LOCAL_NAME).app"
+
+# The store signs with the distribution identity and the profile's
+# identifiers; the sandbox is required, the hardened runtime is not.
+mas-pkg:
+	@test -n "$(MAS_TEAM_ID)" -a -n "$(MAS_APP_SIGN_ID)" -a -n "$(MAS_PKG_SIGN_ID)" -a -f "$(MAS_PROFILE)" || \
+		{ echo "Set MAS_TEAM_ID, MAS_APP_SIGN_ID, MAS_PKG_SIGN_ID and MAS_PROFILE (see docs/app-store.md)" >&2; exit 1; }
+	$(call mas_bundle,$(MAS_BUNDLE_ID),$(MAS_APP),$(BUNDLE_NAME)) && \
+	cp "$(MAS_PROFILE)" "$(MAS_APP)/Contents/embedded.provisionprofile" && \
+	ENT=".build/mas/Perch-store.entitlements" && \
+	cp $(MAS_ENTITLEMENTS) "$$ENT" && \
+	$(PLISTBUDDY) -c "Add :com.apple.application-identifier string $(MAS_TEAM_ID).$(MAS_BUNDLE_ID)" \
+		-c "Add :com.apple.developer.team-identifier string $(MAS_TEAM_ID)" "$$ENT" && \
+	codesign --force --sign "$(MAS_APP_SIGN_ID)" --timestamp --entitlements "$$ENT" "$(MAS_APP)" && \
+	codesign --verify --strict "$(MAS_APP)" && \
+	productbuild --component "$(MAS_APP)" /Applications --sign "$(MAS_PKG_SIGN_ID)" "$(MAS_PKG)" && \
+	echo "Built $(MAS_PKG). Validate it with Transporter or: xcrun altool --validate-app -t macos -f $(MAS_PKG)"
+

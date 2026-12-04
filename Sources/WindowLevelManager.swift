@@ -58,6 +58,17 @@ nonisolated func wpAppend(_ line: String, to path: String) {
 
 // MARK: - Window Level Manager (Accessibility API approach)
 
+/// The window number behind an Accessibility window element. Private, but
+/// unchanged for many macOS releases and relied on by window managers that
+/// need to join the two worlds; there is no public equivalent.
+///
+/// Left out of the store build: App Review rejects private symbols, and
+/// without Accessibility there is no element to ask about.
+#if !PERCH_MAS
+@_silgen_name("_AXUIElementGetWindow")
+nonisolated func _AXUIElementGetWindow(_ element: AXUIElement, _ windowID: UnsafeMutablePointer<CGWindowID>) -> AXError
+#endif
+
 enum WindowLevelManager {
 
     /// Raise a window to the front of ALL windows (cross-app) without activating its app's keyboard focus.
@@ -69,6 +80,9 @@ enum WindowLevelManager {
     /// - Returns: whether the window was found and asked to come forward.
     @discardableResult
     static func raiseWindow(pid: pid_t, windowID: UInt32, activate: Bool) -> Bool {
+        // Without Accessibility no one window can be raised; the caller
+        // brings the app forward instead.
+        guard StoreBuild.usesAccessibility else { return false }
         let app = AXUIElementCreateApplication(pid)
         // On the main thread, asking each of the app's windows in turn.
         AXUIElementSetMessagingTimeout(app, 0.25)
@@ -136,9 +150,13 @@ enum WindowLevelManager {
     /// The window number of an Accessibility window, or nil if the app will
     /// not say.
     nonisolated static func windowID(of axWindow: AXUIElement) -> CGWindowID? {
+        #if PERCH_MAS
+        return nil
+        #else
         var wid: CGWindowID = 0
         guard _AXUIElementGetWindow(axWindow, &wid) == .success, wid != 0 else { return nil }
         return wid
+        #endif
     }
 
     nonisolated private static func matchesWindowID(axWindow: AXUIElement, pid: pid_t, targetWID: UInt32) -> Bool {

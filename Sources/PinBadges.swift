@@ -280,7 +280,10 @@ final class PinBadgeController {
         let pid = app.processIdentifier
         guard pid != observedPID else { return }
         stopObservingApp()
-        guard pid != ProcessInfo.processInfo.processIdentifier else { return }
+        // Without Accessibility there is nothing to register: the badge follows
+        // the mouse instead (see `BadgeSchedule`), and a window moved from the
+        // keyboard is caught up with at the next click or app switch.
+        guard StoreBuild.usesAccessibility, pid != ProcessInfo.processInfo.processIdentifier else { return }
         let now = self.now
         guard refusals.mayAsk(pid: pid, now: now) else { return }
 
@@ -445,6 +448,9 @@ final class PinBadgeController {
     private static func focusedForeignWindow() -> FocusedLookup {
         guard let app = NSWorkspace.shared.frontmostApplication,
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return .noWindow }
+        guard StoreBuild.usesAccessibility else {
+            return WindowDetector.focusedWindow(of: app).map(FocusedLookup.window) ?? .noWindow
+        }
         let axApp = AXUIElementCreateApplication(app.processIdentifier)
         // Several times a second, on the main thread: never wait long on a slow app.
         AXUIElementSetMessagingTimeout(axApp, 0.1)

@@ -2,12 +2,6 @@ import AppKit
 import CoreMedia
 import ScreenCaptureKit
 
-/// The window number behind an Accessibility window element. Private, but
-/// unchanged for many macOS releases and relied on by window managers that
-/// need to join the two worlds; there is no public equivalent.
-@_silgen_name("_AXUIElementGetWindow")
-nonisolated func _AXUIElementGetWindow(_ element: AXUIElement, _ windowID: UnsafeMutablePointer<CGWindowID>) -> AXError
-
 /// A floating panel that mirrors a foreign window's content via a live
 /// ScreenCaptureKit stream. Acts as a live "picture-in-picture" view that
 /// stays on top of all windows.
@@ -166,6 +160,7 @@ class WindowOverlay: NSPanel {
     /// the obvious thing and takes you to the real window. Earlier releases are
     /// unaffected and keep the old default.
     static var forwardEvents: Bool {
+        guard StoreBuild.forwardsEvents else { return false }
         if let stored = UserDefaults.standard.object(forKey: "forwardEvents") as? Bool {
             return stored
         }
@@ -863,16 +858,21 @@ class WindowOverlay: NSPanel {
     /// is its own window with the same frame, so a frame match cannot tell the
     /// selected tab from the one pinned.
     var isTargetInUse: Bool {
-        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == targetPID else { return false }
+        guard let front = NSWorkspace.shared.frontmostApplication,
+              front.processIdentifier == targetPID else { return false }
+        guard StoreBuild.usesAccessibility else {
+            // The app's front window is the one it has focused, which is as
+            // near to its main window as the window list can say. A tab
+            // group's tabs are separate windows; only the selected one is on screen.
+            return WindowDetector.focusedWindow(of: front)?.windowID == targetWindowID
+        }
         let app = AXUIElementCreateApplication(targetPID)
         // Asked twice a second on the main thread: a hung app must not hold it up.
         AXUIElementSetMessagingTimeout(app, 0.1)
         var mainRef: AnyObject?
         guard AXUIElementCopyAttributeValue(app, kAXMainWindowAttribute as CFString, &mainRef) == .success,
               let main = mainRef, CFGetTypeID(main) == AXUIElementGetTypeID() else { return false }
-        var mainID: CGWindowID = 0
-        guard _AXUIElementGetWindow(main as! AXUIElement, &mainID) == .success else { return false }
-        return mainID == targetWindowID
+        return WindowLevelManager.windowID(of: main as! AXUIElement) == targetWindowID
     }
 
     // MARK: - Z-level transitions (no hide/show, just level changes)

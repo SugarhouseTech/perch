@@ -35,6 +35,20 @@ nonisolated struct HotkeyBinding: Equatable, Sendable {
     }
 }
 
+nonisolated extension HotkeyBinding {
+    /// The modifiers as Carbon's hotkey API spells them (`cmdKey` and so on).
+    var carbonModifiers: UInt32 {
+        var carbon: UInt32 = 0
+        if modifiers.contains(.maskCommand) { carbon |= 0x0100 }
+        if modifiers.contains(.maskShift) { carbon |= 0x0200 }
+        if modifiers.contains(.maskAlternate) { carbon |= 0x0800 }
+        if modifiers.contains(.maskControl) { carbon |= 0x1000 }
+        return carbon
+    }
+}
+
+// The store build registers the shortcut with Carbon instead: see HotkeyCarbon.swift.
+#if !PERCH_MAS
 /// The global shortcut, as an event tap on a thread of its own.
 ///
 /// The tap is an active one: every key press in the system waits for its
@@ -188,3 +202,4 @@ nonisolated private func hotkeyTapCallback(
 ) -> Unmanaged<CGEvent>? {
     HotkeyTap.shared.handle(type: type, event: event)
 }
+#endif

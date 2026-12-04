@@ -1,5 +1,6 @@
 import CoreGraphics
 import XCTest
+import Testing
 @testable import Perch
 
 /// The test every key press in the system is put through.
@@ -47,5 +48,20 @@ final class HotkeyBindingTests: XCTestCase {
         XCTAssertTrue(f5.isSet)
         XCTAssertEqual(f5.match(keyCode: 96, flags: [.maskSecondaryFn], isRepeat: false), .fire)
         XCTAssertEqual(f5.match(keyCode: 96, flags: [.maskCommand], isRepeat: false), .none)
+    }
+}
+
+/// The store build hands the binding to Carbon, which spells modifiers its own way.
+@Suite struct CarbonModifierTests {
+    @Test(arguments: [
+        (CGEventFlags.maskCommand, UInt32(0x0100)),
+        (.maskShift, 0x0200),
+        (.maskAlternate, 0x0800),
+        (.maskControl, 0x1000),
+        ([.maskCommand, .maskControl], 0x1100),
+        ([.maskSecondaryFn, .maskAlphaShift], 0),
+    ] as [(CGEventFlags, UInt32)])
+    func convertsEachModifier(flags: CGEventFlags, carbon: UInt32) {
+        #expect(HotkeyBinding(keyCode: 35, modifiers: flags).carbonModifiers == carbon)
     }
 }

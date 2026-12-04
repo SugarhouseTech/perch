@@ -29,6 +29,13 @@ enum WindowDetector {
         let myPID = ProcessInfo.processInfo.processIdentifier
         guard frontApp.processIdentifier != myPID else { return nil }
 
+        let ownerName = frontApp.localizedName ?? "Unknown"
+        guard StoreBuild.usesAccessibility else {
+            return onScreenWindows().flatMap {
+                frontmostWindow(ownerPID: frontApp.processIdentifier, ownerName: ownerName, in: $0)
+            }
+        }
+
         // AX calls run on the main thread. Keep the timeout short for hung apps.
         let axApp = AXUIElementCreateApplication(frontApp.processIdentifier)
         AXUIElementSetMessagingTimeout(axApp, 0.25)
@@ -56,26 +63,36 @@ enum WindowDetector {
             }
         }
 
-        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-                as? [[String: Any]] else { return nil }
+        guard let list = onScreenWindows() else { return nil }
         return matchFocusedWindow(id: axWindowID, title: axTitle, bounds: axBounds,
-                                  ownerPID: frontApp.processIdentifier, ownerName: frontApp.localizedName ?? "Unknown",
-                                  in: list)
+                                  ownerPID: frontApp.processIdentifier, ownerName: ownerName, in: list)
+    }
+
+    private static func onScreenWindows() -> [[String: Any]]? {
+        CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+    }
+
+    /// The app's ordinary (layer 0) windows in the list, front to back, with
+    /// their bounds and opacity.
+    nonisolated private static func ordinaryWindows(ownerPID: pid_t, ownerName: String, in list: [[String: Any]])
+        -> [(window: ForeignWindow, bounds: CGRect?, alpha: Double)] {
+        list.compactMap { entry in
+            guard entry[kCGWindowOwnerPID as String] as? pid_t == ownerPID,
+                  entry[kCGWindowLayer as String] as? Int == 0,
+                  let windowID = entry[kCGWindowNumber as String] as? CGWindowID else { return nil }
+            let name = entry[kCGWindowName as String] as? String ?? ""
+            let rect = (entry[kCGWindowBounds as String] as? NSDictionary)
+                .flatMap { CGRect(dictionaryRepresentation: $0 as CFDictionary) }
+            return (ForeignWindow(windowID: windowID, ownerPID: ownerPID, ownerName: ownerName, windowTitle: name),
+                    rect, entry[kCGWindowAlpha as String] as? Double ?? 1)
+        }
     }
 
     nonisolated static func matchFocusedWindow(id: CGWindowID?, title: String?, bounds: CGRect?,
                                                ownerPID: pid_t, ownerName: String,
                                                in list: [[String: Any]]) -> ForeignWindow? {
-        let candidates: [(window: ForeignWindow, bounds: CGRect?)] = list.compactMap { entry in
-            guard entry[kCGWindowOwnerPID as String] as? pid_t == ownerPID,
-                  entry[kCGWindowLayer as String] as? Int == 0,
-                  let windowID = entry[kCGWindowNumber as String] as? CGWindowID,
-                  id == nil || windowID == id else { return nil }
-            let name = entry[kCGWindowName as String] as? String ?? ""
-            let rect = (entry[kCGWindowBounds as String] as? NSDictionary)
-                .flatMap { CGRect(dictionaryRepresentation: $0 as CFDictionary) }
-            return (ForeignWindow(windowID: windowID, ownerPID: ownerPID, ownerName: ownerName, windowTitle: name), rect)
-        }
+        let candidates = ordinaryWindows(ownerPID: ownerPID, ownerName: ownerName, in: list)
+            .filter { id == nil || $0.window.windowID == id }
         if id != nil { return candidates.first?.window }
 
         let titleMatches = candidates.filter { !$0.window.windowTitle.isEmpty && $0.window.windowTitle == title }
@@ -90,6 +107,23 @@ enum WindowDetector {
         }
         return matches.count == 1 ? matches.first?.window : nil
     }
+
+    /// The app's front ordinary window, for when its focused window cannot be
+    /// asked for. The on-screen list runs front to back, and the window an
+    /// app has focused is its front one, with two kinds of exception skipped:
+    /// a window drawn fully transparent, which some apps keep on screen to
+    /// catch events, and one too small to be a document, such as a toolbar
+    /// palette or a drag image.
+    nonisolated static func frontmostWindow(ownerPID: pid_t, ownerName: String,
+                                            in list: [[String: Any]]) -> ForeignWindow? {
+        ordinaryWindows(ownerPID: ownerPID, ownerName: ownerName, in: list).first {
+            guard $0.alpha > 0, let rect = $0.bounds else { return false }
+            return rect.width >= minimumWindowSide && rect.height >= minimumWindowSide
+        }?.window
+    }
+
+    /// Smaller than this on either side is not a window anyone means to perch.
+    nonisolated static let minimumWindowSide: CGFloat = 50
 
     /// Minimized windows can still be in the all-windows inventory when an
     /// individual lookup returns nothing. Use the same inventory for every pin

@@ -267,15 +267,21 @@ final class TitleBarRecheckTests: XCTestCase {
 }
 
 @Suite struct BadgeSideTests {
-    @Test func readsWhatSettingsStoresAndDefaultsToTheRight() throws {
+    /// The right in the full build; the left in the store build, which cannot
+    /// see a toolbar's buttons to keep clear of them.
+    @Test func readsWhatSettingsStoresAndFallsBackToTheDefault() throws {
         let name = "BadgeSideTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
-        #expect(BadgeSide.stored(in: defaults) == .right)
+        let fallback: BadgeSide = StoreBuild.isSandboxed ? .left : .right
+        #expect(BadgeSide.default == fallback)
+        #expect(BadgeSide.stored(in: defaults) == fallback)
         defaults.set("left", forKey: BadgeSide.key)
         #expect(BadgeSide.stored(in: defaults) == .left)
-        defaults.set("middle", forKey: BadgeSide.key)
+        defaults.set("right", forKey: BadgeSide.key)
         #expect(BadgeSide.stored(in: defaults) == .right)
+        defaults.set("middle", forKey: BadgeSide.key)
+        #expect(BadgeSide.stored(in: defaults) == fallback)
     }
 }
 
@@ -365,5 +371,36 @@ final class TitleBarRecheckTests: XCTestCase {
                                              right: nil, top: 5, sure: true, probed: false, tries: 1, at: 10)
         #expect(entry.spot(fixed: distance, width: 900, side: 22) == BadgeSpot(right: 90, top: 5))
         #expect(TitleBarSlotFinder.nextMeasurement(for: entry, now: 60, dragging: false) == nil)
+    }
+}
+
+/// The store build places the badge without asking the app about its title bar.
+@Suite struct UnmeasuredSlotTests {
+    private let side: CGFloat = 22
+
+    private func spot(width: CGFloat, end: BadgeSide, fixed: BadgePosition? = nil) -> BadgeSpot? {
+        TitleBarSlotFinder.unmeasuredEntry(size: CGSize(width: width, height: 400), end: end, badge: side, at: 0)
+            .spot(fixed: fixed, width: width, side: side)
+    }
+
+    @Test func rightEndSitsInTheCorner() {
+        #expect(spot(width: 600, end: .right) == BadgeSpot(right: TitleBarSlot.margin, top: BadgeSpot.fallbackTop))
+    }
+
+    @Test func leftEndSitsJustPastTheTrafficLights() {
+        let found = spot(width: 600, end: .left)
+        #expect(found.map { 600 - $0.right - side } == TitleBarSlot.leftExclusion)
+        #expect(found?.top == BadgeSpot.fallbackTop)
+    }
+
+    @Test func aWindowTooNarrowForTheLeftEndGetsNoBadge() {
+        #expect(spot(width: TitleBarSlot.leftExclusion + side - 1, end: .left) == nil)
+    }
+
+    @Test func isFinalSoNothingAsksAgain() {
+        let entry = TitleBarSlotFinder.unmeasuredEntry(size: CGSize(width: 600, height: 400), end: .right,
+                                                       badge: side, at: 5)
+        #expect(TitleBarSlotFinder.nextMeasurement(for: entry, now: 5, dragging: false) == nil)
+        #expect(!TitleBarSlotFinder.shouldMeasure(entry, now: 60, dragging: false))
     }
 }
