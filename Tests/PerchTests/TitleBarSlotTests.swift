@@ -54,6 +54,19 @@ final class TitleBarSlotTests: XCTestCase {
                        TitleBarSlot.inset(side: 22, width: 920, probe: finder))
     }
 
+    func testFromTheLeftAControlReachingPastWhereItWasHitIsStillClearedByTheGap() {
+        // A control from 80 to 142 in from the left of a 600pt bar: the search
+        // meets it at a sampled point short of its end, and must not stop
+        // just past that point.
+        let width: CGFloat = 600
+        let inset = TitleBarSlot.inset(side: 22, width: width, prefer: .left, leftClear: 72) { x, _ in
+            (80..<142).contains(width - x) ? .taken : .free
+        }
+        let fromLeft = inset.map { width - $0 - 22 }
+        XCTAssertGreaterThanOrEqual(fromLeft ?? 0, 142 + TitleBarSlot.leftGap)
+        XCTAssertLessThan(fromLeft ?? .infinity, 142 + TitleBarSlot.leftGap + TitleBarSlot.step)
+    }
+
     func testLeftClearanceFollowsTheZoomButton() {
         // Setapp's Settings: traffic lights ending 66pt in.
         XCTAssertEqual(TitleBarSlot.leftClear(zoomRight: 66), 66 + TitleBarSlot.leftGap)
@@ -387,7 +400,7 @@ final class TitleBarRecheckTests: XCTestCase {
     /// TextEdit's measurements: lights clear at 82, "Untitled" from 82 to 138.
     @Test func aTitleBesideTheLightsIsSteppedPast() {
         let start = TitleBarSlot.leftStart(leftClear: 82, title: CGRect(x: 82, y: 8, width: 56, height: 16))
-        #expect(start == 138 + TitleBarSlot.titleGap)
+        #expect(start == 138 + TitleBarSlot.leftGap)
     }
 
     @Test(arguments: [
@@ -486,5 +499,36 @@ final class TitleBarRecheckTests: XCTestCase {
                                                        badge: side, at: 5)
         #expect(TitleBarSlotFinder.nextMeasurement(for: entry, now: 5, dragging: false) == nil)
         #expect(!TitleBarSlotFinder.shouldMeasure(entry, now: 60, dragging: false))
+    }
+}
+
+/// Whatever is along a title bar, the search finishes and never puts the
+/// button over anything it was told about.
+@Suite struct TitleBarSearchModelTests {
+    @Test(arguments: 0..<200)
+    func neverCoversAControlAndAlwaysEnds(seed: Int) {
+        var random = SeededGenerator(seed: UInt64(seed))
+        let side: CGFloat = 22
+        let width = CGFloat(Int.random(in: 120...2000, using: &random))
+        let leftClear: CGFloat = [72, 82, 92].randomElement(using: &random)!
+        let prefer: BadgeSide = Bool.random(using: &random) ? .left : .right
+        // Controls at least a sample apart wide, in points from the left edge.
+        let controls = (0..<Int.random(in: 0...8, using: &random)).map { _ -> Range<CGFloat> in
+            let start = CGFloat(Int.random(in: 0...Int(width), using: &random))
+            return start..<start + CGFloat(Int.random(in: 4...120, using: &random))
+        }
+        let leftStart = Bool.random(using: &random) ? leftClear + CGFloat(Int.random(in: 0...300, using: &random)) : nil
+        var asked = 0
+        let inset = TitleBarSlot.inset(side: side, width: width, prefer: prefer, leftClear: leftClear,
+                                       leftStart: leftStart) { x, _ in
+            asked += 1
+            return controls.contains { $0.contains(width - x) } ? .taken : .free
+        }
+        #expect(asked <= TitleBarSlot.maxProbes)
+        guard let inset else { return }
+        let button = (width - inset - side)...(width - inset)
+        #expect(button.lowerBound >= leftClear)
+        #expect(inset >= TitleBarSlot.margin)
+        #expect(!controls.contains { $0.overlaps(button.lowerBound..<button.upperBound) })
     }
 }

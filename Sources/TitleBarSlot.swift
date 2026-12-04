@@ -78,13 +78,22 @@ nonisolated enum TitleBarSlot {
 
         func scan(from start: Int, through end: Int, fromRight: Bool, limit: Int) -> CGFloat? {
             let row = fromRight ? Array(across.reversed()) : across
-            let footprint = row.map { Sample(x: $0, y: 0) } + corners
+            // Coming in from the left, the button keeps `leftGap` clear of
+            // whatever is to its left, so that strip is looked at too: a
+            // control met at one sampled point may reach past it, and the
+            // jump past that point would otherwise land right against the
+            // control's end. Not over the traffic lights, whose clearance
+            // already includes the gap.
+            let gap = fromRight ? [] : stride(from: side + step, through: side + leftGap, by: step)
+                .map { Sample(x: $0, y: 0) }
+            let footprint = row.map { Sample(x: $0, y: 0) } + corners + gap
             var index = start
             var unknown = 0
             candidates: while fromRight ? index <= end : index >= end {
                 let inset = margin + CGFloat(index) * step
                 for offset in footprint {
                     let point = Sample(x: inset + offset.x, y: offset.y)
+                    if offset.x > side, point.x > width - leftClear { continue }
                     let answer: Probe
                     if let known = memo[point] {
                         answer = known
@@ -106,14 +115,15 @@ nonisolated enum TitleBarSlot {
                         break
                     }
                     // Every candidate still covering this point also fails.
+                    // Always at least one candidate on, so the search ends.
                     if fromRight {
-                        index = Int(((point.x - margin) / step).rounded(.down)) + 1
+                        index = max(index + 1, Int(((point.x - margin) / step).rounded(.down)) + 1)
                         firstUnsearched = index
                     } else {
                         // Coming in from the left, the control passed is
                         // usually the traffic lights: leave a gap like theirs
                         // rather than butting up against the zoom button.
-                        index = Int(((point.x - leftGap - side - margin) / step).rounded(.down))
+                        index = min(index - 1, Int(((point.x - leftGap - side - margin) / step).rounded(.down)))
                         lastUnsearched = index
                     }
                     continue candidates
@@ -139,12 +149,6 @@ nonisolated enum TitleBarSlot {
         }
     }
 
-    /// Space between a window's title and a button placed after it. Small,
-    /// so the first spot tried overlaps a control that follows the title
-    /// (TextEdit's document menu) and the search then clears that control
-    /// by `leftGap`, rather than stepping over it and butting up against it.
-    static let titleGap: CGFloat = 4
-
     /// Where to start looking from the left: past the window's title when it
     /// begins right beside the traffic lights, as macOS 27 draws titles, so
     /// the button follows the title instead of covering its first letters. A
@@ -155,7 +159,7 @@ nonisolated enum TitleBarSlot {
     static func leftStart(leftClear: CGFloat, title: CGRect?) -> CGFloat {
         guard let title, title.width > 0, title.height <= 30,
               title.minX >= leftClear - 8, title.minX <= leftClear + 16 else { return leftClear }
-        return title.maxX + titleGap
+        return title.maxX + leftGap
     }
 
     /// How far from the window's left edge a badge must start: `leftGap`
@@ -480,6 +484,23 @@ final class TitleBarSlotFinder {
         // No room between the traffic lights and the right edge: no badge.
         return Entry(size: size, right: right >= TitleBarSlot.margin ? right : nil, top: BadgeSpot.fallbackTop, sure: true,
                      topFound: false, tries: 1, at: now)
+    }
+
+    /// The answer for a window looked at rather than asked: the same search
+    /// as the app's answers get, over the columns its capture shows something
+    /// in, lined up with and clear of the traffic lights it shows.
+    nonisolated static func lookedEntry(_ pixels: TitleBarPixels, size: CGSize, prefer: BadgeSide, badge: CGFloat,
+                                        at now: TimeInterval) -> Entry {
+        let lights = pixels.trafficLights
+        let top = lights.map { BadgeSpot.top(centredOn: $0.midY, side: badge) } ?? BadgeSpot.fallbackTop
+        let leftClear = TitleBarSlot.leftClear(zoomRight: lights?.maxX)
+        let busy = pixels.busyColumns(top: top, side: badge)
+        let right = TitleBarSlot.inset(side: badge, width: size.width, prefer: prefer, leftClear: leftClear) { fromRight, _ in
+            let x = Int((size.width - fromRight).rounded(.down))
+            return busy.indices.contains(x) && busy[x] ? .taken : .free
+        }
+        return Entry(size: size, right: right, top: top, leftClear: leftClear, sure: true, topFound: lights != nil,
+                     tries: 1, at: now)
     }
 
     /// Where on the window to place the badge.
