@@ -63,6 +63,8 @@ final class PinBadgeController {
     /// Runs twice a second, only while something is pinned: a showing pin
     /// follows its window on a timer of its own, and its badge follows it.
     private var pinnedTimer: Timer?
+    /// Waits for titles in the active app to stop changing: see `titleChanged`.
+    private var titleTimer: Timer?
 
     /// Accessibility notifications from the active app.
     private var appObserver: AXObserver?
@@ -97,6 +99,11 @@ final class PinBadgeController {
         // The two switches and the distances in Settings.
         observe(.default, UserDefaults.didChangeNotification)
         slots.offsets = BadgeOffsets.all()
+        // The store build looks at a window's title bar in the background.
+        slots.onLooked = { [weak self] in
+            guard let self, !self.isPaused else { return }
+            self.update(restack: false)
+        }
 
         // Mouse buttons need no permission to watch, unlike keys. Clicks on
         // Perch's own windows are not reported here; a click on a badge
@@ -124,6 +131,8 @@ final class PinBadgeController {
         schedule = BadgeSchedule()
         followTimer?.invalidate()
         followTimer = nil
+        titleTimer?.invalidate()
+        titleTimer = nil
         scheduleSlotRetry(at: nil)
         pinnedTimer?.invalidate()
         pinnedTimer = nil
@@ -296,7 +305,8 @@ final class PinBadgeController {
         var registered = false
         for name in [kAXFocusedWindowChangedNotification, kAXMainWindowChangedNotification,
                      kAXWindowMovedNotification, kAXWindowResizedNotification,
-                     kAXWindowMiniaturizedNotification, kAXWindowDeminiaturizedNotification] {
+                     kAXWindowMiniaturizedNotification, kAXWindowDeminiaturizedNotification,
+                     kAXTitleChangedNotification] {
             if AXObserverAddNotification(observer, element, name as CFString, context) == .success {
                 registered = true
             }
@@ -317,6 +327,20 @@ final class PinBadgeController {
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
         appObserver = observer
         observedPID = pid
+    }
+
+    /// A title changed in the active app: a window's, which a button placed
+    /// after it may now cover, or any other element's. Some change all the
+    /// time (a terminal running a command, a spinner), so this only waits:
+    /// once titles have been quiet for as long as a new one must hold to be
+    /// measured for, one pass sees whether the button should move.
+    fileprivate func titleChanged() {
+        titleTimer?.invalidate()
+        titleTimer = Timer.onMain(every: TitleBarSlotFinder.titleSettle + 0.05, repeats: false) { [weak self] in
+            guard let self else { return }
+            self.titleTimer = nil
+            self.refresh(following: false)
+        }
     }
 
     private func stopObservingApp() {
@@ -360,8 +384,9 @@ final class PinBadgeController {
                 } else {
                     badge.orderOut(nil)
                 }
-            } else if let frame = Self.onScreenFrame(of: pw.windowID),
-                      let spot = slots.spot(pid: pw.ownerPID, windowID: pw.windowID, frame: frame, side: BadgePanel.side) {
+            } else if let (frame, title) = Self.onScreen(pw.windowID),
+                      let spot = slots.spot(pid: pw.ownerPID, windowID: pw.windowID, frame: frame, title: title,
+                                            side: BadgePanel.side) {
                 badge.drag = dragTarget(pid: pw.ownerPID, windowID: pw.windowID, frame: frame)
                 badge.show(on: frame, at: spot, level: .normal, above: Int(pw.windowID), restack: restack)
             } else {
@@ -374,7 +399,7 @@ final class PinBadgeController {
         guard let fw = focusedWindow, !tracker.isPinned(windowID: fw.windowID),
               onlyWhenPinned.isEmpty || !onlyWhenPinned.contains(slots.bundleID(of: fw.ownerPID)),
               ignoredApps.isEmpty || !ignoredApps.contains(slots.bundleID(of: fw.ownerPID)),
-              let frame = Self.onScreenFrame(of: fw.windowID),
+              let (frame, title) = Self.onScreen(fw.windowID),
               frame.width >= 200, frame.height >= 120,
               // A window filling a whole display is full screen: a film, a
               // presentation, a game. There is no title bar for the badge to
@@ -391,7 +416,8 @@ final class PinBadgeController {
             let full = WindowDetector.getFrontmostForeignWindow()
             self?.toggle(full?.windowID == fw.windowID ? full! : fw)
         }
-        guard let spot = slots.spot(pid: fw.ownerPID, windowID: fw.windowID, frame: frame, side: BadgePanel.side) else {
+        guard let spot = slots.spot(pid: fw.ownerPID, windowID: fw.windowID, frame: frame, title: title,
+                                    side: BadgePanel.side) else {
             focusedBadge.orderOut(nil)
             return
         }
@@ -471,7 +497,9 @@ final class PinBadgeController {
     }
 
     /// A window's frame in AppKit coordinates, if it is an ordinary on-screen window.
-    private static func onScreenFrame(of windowID: UInt32) -> NSRect? {
+    /// A window's frame in AppKit's coordinates, and its title if Screen
+    /// Recording lets Perch see it, or nil when it is not on screen.
+    private static func onScreen(_ windowID: UInt32) -> (frame: NSRect, title: String?)? {
         guard let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(windowID))
                           as? [[String: Any]])?.first,
               info[kCGWindowIsOnscreen as String] as? Bool == true,
@@ -480,8 +508,8 @@ final class PinBadgeController {
               let primary = NSScreen.screens.first else { return nil }
         let h = b["Height"] ?? 0
         // Window-list bounds are top-left based; AppKit's are bottom-left from the primary screen.
-        return NSRect(x: b["X"] ?? 0, y: primary.frame.height - (b["Y"] ?? 0) - h,
-                      width: b["Width"] ?? 0, height: h)
+        return (NSRect(x: b["X"] ?? 0, y: primary.frame.height - (b["Y"] ?? 0) - h, width: b["Width"] ?? 0, height: h),
+                info[kCGWindowName as String] as? String)
     }
 }
 
@@ -491,7 +519,14 @@ nonisolated private func badgeAXCallback(_ observer: AXObserver, _ element: AXUI
                                          _ notification: CFString, _ context: UnsafeMutableRawPointer?) {
     guard let context else { return }
     let controller = Unmanaged<PinBadgeController>.fromOpaque(context)
-    MainActor.assumeIsolated { controller.takeUnretainedValue().refresh() }
+    let titled = CFEqual(notification, kAXTitleChangedNotification as CFString)
+    MainActor.assumeIsolated {
+        if titled {
+            controller.takeUnretainedValue().titleChanged()
+        } else {
+            controller.takeUnretainedValue().refresh()
+        }
+    }
 }
 
 // MARK: - Badge window

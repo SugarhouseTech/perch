@@ -34,6 +34,21 @@ nonisolated struct TitleBarPixels {
         self.rgba = rgba
     }
 
+    /// A capture drawn at `width` by `height` pixels, one to a point,
+    /// whatever its own scale.
+    init(_ image: CGImage, width: Int, height: Int) {
+        var rgba = [UInt8](repeating: 0, count: max(0, width * height * 4))
+        let drawn = rgba.withUnsafeMutableBytes { buffer -> Bool in
+            guard let ctx = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                      bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            ctx.interpolationQuality = .medium
+            ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        self.init(width: width, height: height, rgba: drawn ? rgba : [])
+    }
+
     /// Whether the pixel differs from the one to its left or above it.
     /// Pixels outside the window, such as those past its rounded corners,
     /// are transparent and never count.

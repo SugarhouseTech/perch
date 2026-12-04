@@ -403,6 +403,12 @@ final class TitleBarRecheckTests: XCTestCase {
         #expect(start == 138 + TitleBarSlot.leftGap)
     }
 
+    /// A saved document: its file icon from 81 to 99, then the title text.
+    @Test func aTitleAfterTheDocumentsIconIsSteppedPastToo() {
+        let start = TitleBarSlot.leftStart(leftClear: 82, title: CGRect(x: 100, y: 8, width: 252, height: 16))
+        #expect(start == 352 + TitleBarSlot.leftGap)
+    }
+
     @Test(arguments: [
         CGRect(x: 244, y: 0, width: 286, height: 52),  // Finder: after the sidebar, a whole toolbar tall
         CGRect(x: 400, y: 8, width: 80, height: 16),   // centred, as before macOS 27
@@ -432,9 +438,16 @@ final class TitleBarRecheckTests: XCTestCase {
         #expect(fromLeft.map { $0 >= 149 + TitleBarSlot.leftGap } == true)
     }
 
-    @Test func aTitleReachingPastTheMiddleSendsTheButtonToTheRight() {
+    @Test func aTitleReachingPastTheMiddleStillHasTheButtonAfterIt() {
+        // Rather than sending it to the far end when the title grows.
         let inset = TitleBarSlot.inset(side: side, width: 600, prefer: .left, leftClear: 82, leftStart: 420,
                                        probe: bar(width: 600))
+        #expect(inset.map { 600 - $0 - side >= 420 && 600 - $0 - side < 420 + TitleBarSlot.step } == true)
+    }
+
+    @Test func butAControlRightAfterALongTitleSendsTheButtonToTheRight() {
+        let inset = TitleBarSlot.inset(side: side, width: 600, prefer: .left, leftClear: 82, leftStart: 420,
+                                       probe: bar(width: 600, 418...470))
         #expect(inset == TitleBarSlot.margin)
     }
 }
@@ -530,5 +543,89 @@ final class TitleBarRecheckTests: XCTestCase {
         #expect(button.lowerBound >= leftClear)
         #expect(inset >= TitleBarSlot.margin)
         #expect(!controls.contains { $0.overlaps(button.lowerBound..<button.upperBound) })
+    }
+}
+
+/// A window keeps its size when its title changes, as when TextEdit shows
+/// another document in the same window, and a button placed after the old
+/// title would cover the new one.
+@Suite struct TitleChangeTests {
+    typealias F = TitleBarSlotFinder
+    private let size = CGSize(width: 800, height: 600)
+
+    /// Measured at time 0 with the title "Untitled", the button at `right`.
+    private func entry(right: CGFloat?) -> F.Entry {
+        var e = F.Entry(size: size, right: right, sure: true, tries: 1, at: 0)
+        e.named("Untitled", at: 0)
+        return e
+    }
+
+    private let onLeft: CGFloat = 800 - 161 - 22
+    private let atRight: CGFloat = 8
+
+    @Test func aNewTitleThatHoldsIsMeasuredAgain() {
+        var e = entry(right: onLeft)
+        e.see(size, title: "November 7th Week — Suggested", at: 20)
+        #expect(!F.shouldMeasure(e, now: 20.5, dragging: false), "not until it has held a moment")
+        #expect(F.shouldMeasure(e, now: 20 + F.titleSettle, dragging: false))
+        #expect(F.nextMeasurement(for: e, now: 20, dragging: false) == 20 + F.titleSettle)
+    }
+
+    @Test func aButtonAtTheRightIgnoresTitles() {
+        var e = entry(right: atRight)
+        e.see(size, title: "Something else", at: 20)
+        #expect(!F.shouldMeasure(e, now: 60, dragging: false))
+        #expect(F.nextMeasurement(for: e, now: 20, dragging: false) == nil)
+    }
+
+    @Test func notWhileTheButtonIsHeld() {
+        var e = entry(right: onLeft)
+        e.see(size, title: "Other", at: 20)
+        #expect(!F.shouldMeasure(e, now: 60, dragging: true))
+    }
+
+    @Test func aTitleThatKeepsChangingIsMeasuredAtMostSoOften() {
+        // Measured at 0; a new title every half second from then on.
+        var e = entry(right: onLeft)
+        var measured: [TimeInterval] = []
+        var t: TimeInterval = 0
+        while t < 120 {
+            t += 0.5
+            e.see(size, title: "Build \(Int(t * 2))", at: t)
+            if F.shouldMeasure(e, now: t, dragging: false) {
+                measured.append(t)
+                e = F.Entry(size: size, right: onLeft, sure: true, tries: 1, at: t)
+                e.named("Build \(Int(t * 2))", at: t)
+            }
+        }
+        // It never holds for long enough.
+        #expect(measured.isEmpty)
+    }
+
+    @Test func aTitleChangingNowAndThenIsMeasuredNoMoreThanEveryInterval() {
+        var e = entry(right: onLeft)
+        var measured: [TimeInterval] = []
+        var t: TimeInterval = 0
+        var title = 0
+        while t < 120 {
+            t += 0.25
+            // A new title every 2 seconds, held in between.
+            if Int(t * 4) % 8 == 0 { title += 1 }
+            e.see(size, title: "Step \(title)", at: t)
+            if F.shouldMeasure(e, now: t, dragging: false) {
+                measured.append(t)
+                e = F.Entry(size: size, right: onLeft, sure: true, tries: 1, at: t)
+                e.named("Step \(title)", at: t)
+            }
+        }
+        #expect(!measured.isEmpty)
+        #expect(zip(measured, measured.dropFirst()).allSatisfy { $1 - $0 >= F.titleInterval })
+    }
+
+    @Test func theSameTitleChangesNothing() {
+        var e = entry(right: onLeft)
+        e.see(size, title: "Untitled", at: 20)
+        #expect(!F.shouldMeasure(e, now: 60, dragging: false))
+        #expect(F.nextMeasurement(for: e, now: 20, dragging: false) == nil)
     }
 }

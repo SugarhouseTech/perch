@@ -135,6 +135,13 @@ private struct DrawnBar {
         #expect(fromLeft(e).map { $0 >= 140 + TitleBarSlot.leftGap } == true)
     }
 
+    @Test func followsALongTitleBesideTheLightsPastTheMiddle() {
+        // A title from 82 to 330 on a 600pt window: words a space apart.
+        let words = stride(from: CGFloat(82), to: 330, by: 50).map { CGRect(x: $0, y: 10, width: 46, height: 12) }
+        let left = fromLeft(entry(DrawnBar(blocks: words)))
+        #expect(left.map { $0 >= 328 + TitleBarSlot.leftGap && $0 < 328 + TitleBarSlot.leftGap + 2 * TitleBarSlot.step } == true)
+    }
+
     @Test func fitsBetweenControls() {
         let bar = DrawnBar(blocks: [CGRect(x: 80, y: 6, width: 24, height: 20), CGRect(x: 160, y: 6, width: 24, height: 20)])
         let left = fromLeft(entry(bar))
@@ -153,6 +160,20 @@ private struct DrawnBar {
         #expect(e.leftClear == TitleBarSlot.leftExclusion)
     }
 
+    /// An app with a position of its own needs only the height. Recorded as
+    /// such, or the finder would take it for a search still to be done and
+    /// look again on every pass.
+    @Test func anAppWithItsOwnPositionGetsOnlyTheHeight() {
+        let looked = TitleBarSlotFinder.lookedEntry(DrawnBar(lightsMidY: 26).pixels, size: CGSize(width: 600, height: 400),
+                                                    prefer: .left, badge: side, probing: false, at: 0)
+        #expect(!looked.probed && looked.right == nil && looked.top == 26 - side / 2)
+        let guessed = TitleBarSlotFinder.unmeasuredEntry(size: CGSize(width: 600, height: 400), end: .left, badge: side,
+                                                         probing: false, at: 0)
+        #expect(!guessed.probed && guessed.right == nil)
+        let own = BadgePosition(anchor: .left, distance: 200)
+        #expect(looked.spot(fixed: own, width: 600, side: side) == BadgeSpot(right: 378, top: 15))
+    }
+
     @Test func isFinal() {
         let e = entry(DrawnBar())
         #expect(TitleBarSlotFinder.nextMeasurement(for: e, now: 5, dragging: false) == nil)
@@ -160,3 +181,21 @@ private struct DrawnBar {
     }
 }
 
+
+@Suite struct TitleBarPixelsFromImageTests {
+    /// A capture at twice the points, as on a Retina display, read one pixel to a point.
+    @Test func aRetinaCaptureIsReadAtOnePixelToAPoint() {
+        let ctx = CGContext(data: nil, width: 1200, height: 112, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(),
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.setFillColor(gray: 0.96, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: 1200, height: 112))
+        ctx.setFillColor(gray: 0.2, alpha: 1)
+        // 200 to 240 points across, 10 to 22 points down: rows count from the bottom here.
+        ctx.fill(CGRect(x: 400, y: 112 - 44, width: 80, height: 24))
+        let pixels = TitleBarPixels(ctx.makeImage()!, width: 600, height: 56)
+        let busy = pixels.busyColumns(top: 5, side: 22)
+        #expect(busy[200] && busy[239])
+        #expect(!busy[190] && !busy[250])
+    }
+}
