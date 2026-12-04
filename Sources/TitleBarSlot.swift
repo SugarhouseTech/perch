@@ -32,6 +32,10 @@ nonisolated enum TitleBarSlot {
     /// Clear space between the badge and a control to its left: about the
     /// space between the traffic lights themselves.
     static let leftGap: CGFloat = 12
+    /// How far in from either edge a title bar's groups of controls reach:
+    /// the automatic search looks no further from its first end, and a
+    /// dropped button further in than this is between groups.
+    static let endReach: CGFloat = 400
     /// Never ask more than this many points about one window, across all rows.
     static let maxProbes = 64
 
@@ -44,14 +48,20 @@ nonisolated enum TitleBarSlot {
     /// preferred end, as far as the middle of the title bar, then across the
     /// rest from the other end. A nil result leaves the toolbar clear.
     ///
-    /// - Parameter leftClear: how far from the left edge the badge must
-    ///   start, to keep clear of the traffic lights: see `leftClear(zoomRight:)`.
+    /// - Parameters:
+    ///   - leftClear: how far from the left edge the badge must start, to
+    ///     keep clear of the traffic lights: see `leftClear(zoomRight:)`.
+    ///   - leftStart: where a search from the left begins, if further in:
+    ///     see `leftStart(leftClear:title:)`. Only where it begins: with no
+    ///     room on the left, the search from the right may still come back
+    ///     as far as `leftClear`.
     static func inset(side: CGFloat, width: CGFloat, prefer: BadgeSide = .right,
-                      leftClear: CGFloat = leftExclusion,
+                      leftClear: CGFloat = leftExclusion, leftStart: CGFloat? = nil,
                       probe: (CGFloat, CGFloat) -> Probe) -> CGFloat? {
         guard side > 0, width >= leftClear + side + margin else { return nil }
         let last = Int(((width - leftClear - side - margin) / step).rounded(.down))
-        let endLimit = min(width / 2, 400)
+        let leftFirst = min(last, Int(((width - (leftStart ?? leftClear) - side - margin) / step).rounded(.down)))
+        let endLimit = min(width / 2, endReach)
         let rightEnd = min(last, Int(((endLimit - side - margin) / step).rounded(.down)))
         let leftEnd = max(0, Int(((width - endLimit - margin) / step).rounded(.up)))
 
@@ -121,12 +131,31 @@ nonisolated enum TitleBarSlot {
             guard !appFailed else { return nil }
             return scan(from: last, through: firstUnsearched, fromRight: false, limit: maxProbes)
         case .left:
-            if let left = scan(from: last, through: leftEnd, fromRight: false, limit: maxProbes / 2) {
+            if let left = scan(from: leftFirst, through: leftEnd, fromRight: false, limit: maxProbes / 2) {
                 return left
             }
             guard !appFailed else { return nil }
             return scan(from: 0, through: lastUnsearched, fromRight: true, limit: maxProbes)
         }
+    }
+
+    /// Space between a window's title and a button placed after it. Small,
+    /// so the first spot tried overlaps a control that follows the title
+    /// (TextEdit's document menu) and the search then clears that control
+    /// by `leftGap`, rather than stepping over it and butting up against it.
+    static let titleGap: CGFloat = 4
+
+    /// Where to start looking from the left: past the window's title when it
+    /// begins right beside the traffic lights, as macOS 27 draws titles, so
+    /// the button follows the title instead of covering its first letters. A
+    /// title anywhere else (centred, after a sidebar) or a toolbar's height
+    /// (a toolbar's title area, not the text) changes nothing.
+    ///
+    /// - Parameter title: the title's frame, from the window's top-left corner.
+    static func leftStart(leftClear: CGFloat, title: CGRect?) -> CGFloat {
+        guard let title, title.width > 0, title.height <= 30,
+              title.minX >= leftClear - 8, title.minX <= leftClear + 16 else { return leftClear }
+        return title.maxX + titleGap
     }
 
     /// How far from the window's left edge a badge must start: `leftGap`
@@ -570,8 +599,11 @@ final class TitleBarSlotFinder {
         var top = lastButtons?.top ?? BadgeSpot.fallbackTop
         var leftClear = lastButtons?.leftClear ?? TitleBarSlot.leftExclusion
         var topFound = lastButtons != nil
+        var title: CGRect?
         let deadline = ProcessInfo.processInfo.systemUptime + Self.budget
-        if let found = Self.windowButtons(windowID: windowID, app: app, deadline: deadline) {
+        if let found = Self.windowButtons(windowID: windowID, app: app, title: probing && self.side == .left,
+                                          deadline: deadline) {
+            title = found.title?.offsetBy(dx: -frame.minX, dy: -windowTop)
             top = BadgeSpot.top(centredOn: found.closeMidY - windowTop, side: side)
             // No zoom button in the answer may be one that did not come in
             // time: keep the clearance last found rather than the default.
@@ -595,7 +627,9 @@ final class TitleBarSlotFinder {
         var controlAt: [Int: AXUIElement] = [:]
         var toolbar: AXUIElement?
 
-        let inset = TitleBarSlot.inset(side: side, width: frame.width, prefer: self.side, leftClear: leftClear) { fromRight, verticalDelta in
+        let leftStart = TitleBarSlot.leftStart(leftClear: leftClear, title: title)
+        let inset = TitleBarSlot.inset(side: side, width: frame.width, prefer: self.side, leftClear: leftClear,
+                                       leftStart: leftStart) { fromRight, verticalDelta in
             // Previous answers are deliberately conservative across rows: a
             // point once identified as occupied stays occupied for this size.
             let distance = Int(fromRight)
@@ -658,16 +692,17 @@ final class TitleBarSlotFinder {
            let control = controlAt[near], let box = Self.frame(of: control, deadline: deadline) {
             besideTop = BadgeSpot.top(beside: box.minY - windowTop, height: box.height, side: side)
         }
-        wplog("titlebar slot wid=\(windowID) pid=\(pid) try=\(attempt) width=\(Int(frame.width)) top=\(Int(top)) left=\(Int(leftClear)) beside=\(besideTop.map { "\(Int($0))" } ?? "none") inset=\(inset.map { "\(Int($0))" } ?? "none") failed=\(failed) known=\(known.sorted()) taken=[\(log.joined(separator: " "))] free=[\(seen.sorted().joined(separator: " "))]")
+        wplog("titlebar slot wid=\(windowID) pid=\(pid) try=\(attempt) width=\(Int(frame.width)) top=\(Int(top)) left=\(Int(leftClear)) start=\(Int(leftStart)) beside=\(besideTop.map { "\(Int($0))" } ?? "none") inset=\(inset.map { "\(Int($0))" } ?? "none") failed=\(failed) known=\(known.sorted()) taken=[\(log.joined(separator: " "))] free=[\(seen.sorted().joined(separator: " "))]")
         let toolbarGap = inset != nil && !failed && seen == [kAXToolbarRole]
         return (inset, top, besideTop, leftClear, found, failed, topFound, toolbarGap)
     }
 
     /// The vertical middle of a window's close button and the right edge of
-    /// its zoom button, in screen coordinates. The zoom button is optional:
-    /// some windows have none.
-    private static func windowButtons(windowID: UInt32, app: AXUIElement,
-                                      deadline: TimeInterval) -> (closeMidY: CGFloat, zoomMaxX: CGFloat?)? {
+    /// its zoom button, in screen coordinates, and with `title`, the frame of
+    /// its title text in Accessibility's. The zoom button and title are
+    /// optional: some windows have neither.
+    private static func windowButtons(windowID: UInt32, app: AXUIElement, title: Bool, deadline: TimeInterval)
+        -> (closeMidY: CGFloat, zoomMaxX: CGFloat?, title: CGRect?)? {
         // Only the height depends on the close button. A busy app or a long
         // window list must still leave Perch responsive.
         guard let window = axWindow(windowID, app: app, deadline: deadline) else { return nil }
@@ -679,11 +714,24 @@ final class TitleBarSlotFinder {
             wplog("titlebar close button wid=\(windowID): button err \(buttonError.rawValue)")
             return nil
         }
+        return (f.midY, zoomMaxX(of: window, deadline: deadline),
+                title ? titleFrame(of: window, deadline: deadline) : nil)
+    }
+
+    private static func zoomMaxX(of window: AXUIElement, deadline: TimeInterval) -> CGFloat? {
         var zoom: AnyObject?
         guard setTimeout(window, before: deadline),
               AXUIElementCopyAttributeValue(window, kAXZoomButtonAttribute as CFString, &zoom) == .success,
-              let zoomButton = WindowLevelManager.element(from: zoom) else { return (f.midY, nil) }
-        return (f.midY, frame(of: zoomButton, deadline: deadline)?.maxX)
+              let zoomButton = WindowLevelManager.element(from: zoom) else { return nil }
+        return frame(of: zoomButton, deadline: deadline)?.maxX
+    }
+
+    private static func titleFrame(of window: AXUIElement, deadline: TimeInterval) -> CGRect? {
+        var ref: AnyObject?
+        guard setTimeout(window, before: deadline),
+              AXUIElementCopyAttributeValue(window, kAXTitleUIElementAttribute as CFString, &ref) == .success,
+              let text = WindowLevelManager.element(from: ref) else { return nil }
+        return frame(of: text, deadline: deadline)
     }
 
     /// The app's Accessibility element for a window. Most apps list it among

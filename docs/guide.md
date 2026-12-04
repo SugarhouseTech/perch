@@ -63,8 +63,9 @@ sidebar has two panes: **General** and **Apps**.
 **General**:
 
 - **Perching**: the shortcut; the perch and unperch buttons, and whether
-  they go **At the right** of the title bar or **At the left**, beside the
-  window's own buttons (the other side is used when there's no room); and
+  they go **At the left** of the title bar, beside the window's own buttons
+  and after a title drawn there (the default), or **At the right** (the other
+  side is used when there's no room); and
   whether an unperched window is brought to the front (**Leave it there**)
   or left where it was (**Hide it**).
 - **Perched Windows**: clicking and scrolling without switching, and

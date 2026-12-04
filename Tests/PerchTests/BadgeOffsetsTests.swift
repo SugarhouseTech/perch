@@ -185,6 +185,15 @@ private func across(_ percent: Double, top: Double? = nil) -> BadgePosition {
         #expect(BadgePosition.dropped(at: origin, on: window, side: 22, automaticTop: 14) == expected)
     }
 
+    @Test func onAVeryWideWindowTheEdgeGroupsStillEndWhereToolbarsDo() {
+        // A quarter of 2400 would reach 600 in: 500 in is already the open middle.
+        let wide = CGRect(x: 0, y: 0, width: 2400, height: 800)
+        let middle = BadgePosition.dropped(at: CGPoint(x: 500, y: 763), on: wide, side: 22, automaticTop: nil)
+        #expect(middle.anchor == .across)
+        let near = BadgePosition.dropped(at: CGPoint(x: 300, y: 763), on: wide, side: 22, automaticTop: nil)
+        #expect(near.anchor == .left)
+    }
+
     @Test func aShareOfTheWidthKeepsItsShareAsTheWindowIsResized() {
         let position = across(75)
         #expect(position.spot(width: 1000, side: 22, leftClear: lights, automaticTop: 15)

@@ -374,6 +374,58 @@ final class TitleBarRecheckTests: XCTestCase {
     }
 }
 
+/// macOS 27 draws a window's title at the left, right after the traffic
+/// lights, where the button would otherwise cover its first letters.
+@Suite struct TitleBesideTrafficLightsTests {
+    private let side: CGFloat = 22
+
+    /// A title bar with controls over the given ranges, in points from the left edge.
+    private func bar(width: CGFloat, _ taken: ClosedRange<CGFloat>...) -> (CGFloat, CGFloat) -> TitleBarSlot.Probe {
+        { x, _ in taken.contains { $0.contains(width - x) } ? .taken : .free }
+    }
+
+    /// TextEdit's measurements: lights clear at 82, "Untitled" from 82 to 138.
+    @Test func aTitleBesideTheLightsIsSteppedPast() {
+        let start = TitleBarSlot.leftStart(leftClear: 82, title: CGRect(x: 82, y: 8, width: 56, height: 16))
+        #expect(start == 138 + TitleBarSlot.titleGap)
+    }
+
+    @Test(arguments: [
+        CGRect(x: 244, y: 0, width: 286, height: 52),  // Finder: after the sidebar, a whole toolbar tall
+        CGRect(x: 400, y: 8, width: 80, height: 16),   // centred, as before macOS 27
+        CGRect(x: 82, y: 0, width: 300, height: 52),   // beside the lights but a toolbar's height
+    ])
+    func aTitleElsewhereChangesNothing(title: CGRect) {
+        #expect(TitleBarSlot.leftStart(leftClear: 82, title: title) == 82)
+    }
+
+    @Test func noTitleChangesNothing() {
+        #expect(TitleBarSlot.leftStart(leftClear: 82, title: nil) == 82)
+    }
+
+    @Test func theButtonFollowsTheTitle() {
+        let inset = TitleBarSlot.inset(side: side, width: 600, prefer: .left, leftClear: 82, leftStart: 146,
+                                       probe: bar(width: 600))
+        let fromLeft = inset.map { 600 - $0 - side }
+        #expect(fromLeft.map { $0 >= 146 && $0 < 146 + TitleBarSlot.step } == true)
+    }
+
+    @Test func andClearsTheMenuButtonAfterIt() {
+        // TextEdit's document menu, a chevron from 137 to 149 (its right edge is outside it), on its 603pt window.
+        let start = TitleBarSlot.leftStart(leftClear: 82, title: CGRect(x: 82, y: 8, width: 56, height: 16))
+        let inset = TitleBarSlot.inset(side: side, width: 603, prefer: .left, leftClear: 82, leftStart: start,
+                                       probe: bar(width: 603, 137...148.5))
+        let fromLeft = inset.map { 603 - $0 - side }
+        #expect(fromLeft.map { $0 >= 149 + TitleBarSlot.leftGap } == true)
+    }
+
+    @Test func aTitleReachingPastTheMiddleSendsTheButtonToTheRight() {
+        let inset = TitleBarSlot.inset(side: side, width: 600, prefer: .left, leftClear: 82, leftStart: 420,
+                                       probe: bar(width: 600))
+        #expect(inset == TitleBarSlot.margin)
+    }
+}
+
 /// While a window is being resized it is not measured again, so the last
 /// answer has to hold up at the new width.
 @Suite struct AutomaticSpotDuringResizeTests {

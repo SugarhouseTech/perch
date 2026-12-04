@@ -162,7 +162,9 @@ nonisolated enum BadgeAnchor: String, CaseIterable, Sendable {
     case across
 
     /// A dropped button this close to an edge, as a share of the window's
-    /// width, belongs to that edge's group.
+    /// width, belongs to that edge's group: but never further in than
+    /// `TitleBarSlot.endReach`, past which a very wide window's title bar is
+    /// open space between groups.
     static let edgeZone: CGFloat = 0.25
 }
 
@@ -252,7 +254,7 @@ nonisolated struct BadgePosition: Equatable, Sendable {
                         automaticTop: CGFloat?) -> BadgePosition {
         let fromLeft = origin.x - frame.minX
         let fromRight = frame.maxX - origin.x - side
-        let zone = frame.width * BadgeAnchor.edgeZone
+        let zone = min(frame.width * BadgeAnchor.edgeZone, TitleBarSlot.endReach)
         let top = frame.maxY - origin.y - side
         let height = top == automaticTop ? nil : Double(top)
         if min(fromLeft, fromRight) > zone {
