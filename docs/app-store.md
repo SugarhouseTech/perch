@@ -46,6 +46,10 @@ Sparkle and licensing are absent, as in any build without `PERCH_DIRECT`.
   container and its Screen Recording grant stay apart from an installed Perch.
   `make mas-run` opens it from the build folder; `make mas-install` puts it
   in `/Applications/Perch-MAS.app`. `make mas-pkg` builds the store's copy as Perch.
+- Sign it with a Developer ID (`LOCAL_SIGN_ID` in `local.mk`). An ad hoc
+  signature changes with every build, and macOS then never matches the
+  Screen Recording grant to the new copy. `local.mk` is not in git, so a new
+  worktree needs it linked or copied in.
 - Its preferences and log live in the container:
   `defaults write tech.sugarhouse.Perch.sandboxed debugLogging -bool true`,
   then read
