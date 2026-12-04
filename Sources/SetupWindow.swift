@@ -119,7 +119,11 @@ private struct SetupView: View {
             PermissionRow(
                 symbol: "rectangle.dashed.badge.record",
                 title: "Screen Recording",
-                reason: "A perched window is a live picture of the real one. Perch films only the windows you perch, only while they are showing, and nothing is saved or sent anywhere.",
+                reason: StoreBuild.usesAccessibility
+                    ? "A perched window is a live picture of the real one. Perch films only the windows you perch, only while they are showing, and nothing is saved or sent anywhere."
+                    // Without Accessibility, the store build sees where a
+                    // title bar's buttons are by looking (`TitleBarLook`).
+                    : "A perched window is a live picture of the real one. Perch films only the windows you perch, while they are showing, and glances at the top of the window you’re using to place its perch button. Nothing is saved or sent anywhere.",
                 granted: screenRecording.isGranted,
                 buttonTitle: askedScreenRecording ? "Open System Settings" : "Allow\u{2026}",
                 action: {

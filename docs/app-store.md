@@ -14,7 +14,7 @@ The same thread says the PostEvent and ListenEvent permissions *do* work in
 the sandbox. Screen Recording and ScreenCaptureKit work too.
 
 Perch's full build uses Accessibility to find the focused window, to place the
-perch button clear of toolbar controls, to follow windows moved from the
+perch button clear of toolbar controls and titles, to follow windows moved from the
 keyboard, to raise one particular window, to scroll a perched window on
 macOS 27, and for its hotkey's event tap. It also calls one private function,
 `_AXUIElementGetWindow`, which App Review rejects.
@@ -24,7 +24,8 @@ macOS 27, and for its hotkey's event tap. It also calls one private function,
 | Full build | Store build |
 |---|---|
 | Focused window, asked through Accessibility | The front ordinary window of the front app, from the window list (`WindowDetector.frontmostWindow`) |
-| Perch button placed clear of toolbar controls | Placed at the chosen end without looking; the default end is the left, beside the traffic lights, which nearly every title bar leaves clear (`TitleBarSlotFinder.unmeasuredEntry`) |
+| Perch button placed clear of toolbar controls and titles, by asking the app | The same search over a one-off capture of the window's top strip, which shows the traffic lights, a title and controls as edges (`TitleBarPixels`, `TitleBarLook`). Without a capture, beside the traffic lights (`TitleBarSlotFinder.unmeasuredEntry`) |
+| Button placed again when the window's title changes, as soon as it settles | At the next click or app switch |
 | Button follows a window moved from the keyboard | Follows mouse drags, clicks and app switches |
 | Event tap hotkey (Accessibility) | Carbon `RegisterEventHotKey` (no permission), `HotkeyCarbon.swift` |
 | Clicking a perched window raises that window | Brings its app forward, which shows the app's front window |
@@ -72,7 +73,10 @@ Sparkle and licensing are absent, as in any build without `PERCH_DIRECT`.
 
 - **Screen Recording.** Reviewers ask why. The answer: a perched window is a
   live picture of a window the user chose, shown only while it is perched,
-  never saved or sent. The setup window says the same.
+  never saved or sent. The setup window says the same. The store build also
+  captures the top strip of the window in front, once when it appears or is
+  resized, to see where its title and buttons are, so the perch button
+  covers neither; it is read in memory and dropped.
 - **Menu bar only.** `LSUIElement` apps are accepted. Settings opens from the
   menu and when the app is opened again.
 - **Floating above other apps.** Several store apps do this. Perch shows only

@@ -124,7 +124,9 @@ icon shows a red dot until both are granted.
   title bar buttons, scrolling, and bringing windows forward.
 - **Screen Recording**: showing what's in a perched window. macOS sometimes
   needs Perch restarted before this takes effect; the setup window has a
-  button for it.
+  button for it. The App Store version, which can't use Accessibility, also
+  glances at the top of the window you're using to place its perch button;
+  nothing is kept.
 
 ## Troubleshooting
 
