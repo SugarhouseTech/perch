@@ -185,17 +185,20 @@ mas-install: mas-app
 
 # The store signs with the distribution identity and the profile's
 # identifiers; the sandbox is required, the hardened runtime is not.
+# Everything in the app must be readable by every user once installed, or
+# the store refuses the package (error 90255).
 mas-pkg:
 	@test -n "$(MAS_TEAM_ID)" -a -n "$(MAS_APP_SIGN_ID)" -a -n "$(MAS_PKG_SIGN_ID)" -a -f "$(MAS_PROFILE)" || \
 		{ echo "Set MAS_TEAM_ID, MAS_APP_SIGN_ID, MAS_PKG_SIGN_ID and MAS_PROFILE (see docs/app-store.md)" >&2; exit 1; }
 	$(call mas_bundle,$(MAS_BUNDLE_ID),$(MAS_APP),$(BUNDLE_NAME)) && \
-	cp "$(MAS_PROFILE)" "$(MAS_APP)/Contents/embedded.provisionprofile" && \
+	install -m 644 "$(MAS_PROFILE)" "$(MAS_APP)/Contents/embedded.provisionprofile" && \
 	ENT=".build/mas/Perch-store.entitlements" && \
 	cp $(MAS_ENTITLEMENTS) "$$ENT" && \
 	$(PLISTBUDDY) -c "Add :com.apple.application-identifier string $(MAS_TEAM_ID).$(MAS_BUNDLE_ID)" \
 		-c "Add :com.apple.developer.team-identifier string $(MAS_TEAM_ID)" "$$ENT" && \
 	codesign --force --sign "$(MAS_APP_SIGN_ID)" $(MAS_KEYCHAIN_FLAG) --timestamp --entitlements "$$ENT" "$(MAS_APP)" && \
 	codesign --verify --strict "$(MAS_APP)" && \
+	chmod -R a+rX "$(MAS_APP)" && \
 	productbuild --component "$(MAS_APP)" /Applications --sign "$(MAS_PKG_SIGN_ID)" $(MAS_KEYCHAIN_FLAG) "$(MAS_PKG)" && \
 	pkgutil --check-signature "$(MAS_PKG)" >/dev/null && \
 	echo "Built $(MAS_PKG)"
