@@ -183,6 +183,7 @@ final class PinBadgeController {
     private func readSettings() {
         slots.offsets = BadgeOffsets.all()
         slots.side = BadgeSide.stored(in: .standard)
+        slots.pixelCheck = StoreBuild.usesAccessibility ? PixelCheck.stored(in: .standard) : .off
         onlyWhenPinned = BadgeOffsets.onlyWhenPinned()
         ignoredApps = BadgeOffsets.ignored()
     }

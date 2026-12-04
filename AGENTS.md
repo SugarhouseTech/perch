@@ -38,6 +38,12 @@ a user reads (menus, Settings, the setup window, the README). The code keeps
   focused window's kind (role, size, level; no titles) to
   `~/Library/Logs/Perch/window-survey.tsv`, for deciding which windows
   should never get a pin button.
+- `defaults write tech.sugarhouse.Perch titleBarPixels -string shadow` makes
+  the full build also look at each window's title bar, as the store build
+  does, and log both answers (app, spots, no titles) to
+  `~/Library/Logs/Perch/titlebar-compare.tsv`. `fallback` also places the
+  button by the look where Accessibility found no control or no spot, or
+  put it on something drawn; `off` (the default) does neither.
 
 ## Where logic lives, and how it is tested
 

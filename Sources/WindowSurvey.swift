@@ -26,17 +26,14 @@ enum WindowSurvey {
         "universalAccessAuthWarn", "UserNotificationCenter",
     ]
 
-    private static let path = wpLogDirectory.appendingPathComponent("window-survey.tsv").path
     /// Windows already written: by window number, or for a window that will
     /// not give its number, by app and kind.
     private static var seen: Set<String> = []
     private static var unnumberedAskedAt: [pid_t: TimeInterval] = [:]
-    private static let columns = [
-        "time", "app", "owner", "role", "subrole", "modal", "size", "layer",
+    private static let log = TSVLog(file: "window-survey.tsv", columns: [
+        "app", "owner", "role", "subrole", "modal", "size", "layer",
         "close", "titled", "would_hide", "badge_size_ok",
-    ]
-    private static var headerChecked = false
-    private static let timeFormat = ISO8601DateFormatter()
+    ])
 
     /// Record a focused window, once per window.
     static func record(_ window: AXUIElement, windowID: UInt32?, app: NSRunningApplication) {
@@ -58,13 +55,6 @@ enum WindowSurvey {
         guard !seen.contains(key) else { return }
         if seen.count > 5000 { seen.removeAll() }
         seen.insert(key)
-
-        if !headerChecked {
-            headerChecked = true
-            if !FileManager.default.fileExists(atPath: path) {
-                wpAppend(columns.joined(separator: "\t") + "\n", to: path)
-            }
-        }
 
         var modal: AnyObject?
         let isModal = AXUIElementCopyAttributeValue(window, kAXModalAttribute as CFString, &modal) == .success
@@ -92,15 +82,11 @@ enum WindowSurvey {
             || hiddenOwners.contains(ownerName) || hiddenOwners.contains(appID)
         let sizeOK = w >= 200 && h >= 120 && layer == 0 && !fullScreen
 
-        let fields = [
-            timeFormat.string(from: Date()), appID, ownerName, role, subrole, isModal,
+        log.write([
+            appID, ownerName, role, subrole, isModal,
             "\(w)x\(h)", "\(layer)", hasClose ? "yes" : "no", titled ? "yes" : "no",
             wouldHide ? "yes" : "no", sizeOK ? "yes" : "no",
-        ]
-        // Tabs and newlines in a name would break the columns.
-        wpAppend(fields.map { $0.replacingOccurrences(of: "\t", with: " ")
-                                .replacingOccurrences(of: "\n", with: " ") }
-                    .joined(separator: "\t") + "\n", to: path)
+        ])
     }
 
     private static func string(_ el: AXUIElement, _ attribute: String) -> String? {

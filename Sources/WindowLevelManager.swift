@@ -56,6 +56,38 @@ nonisolated func wpAppend(_ line: String, to path: String) {
     }
 }
 
+/// A table kept in the log directory: a header when the file is new, then
+/// one row per `write`, the time first.
+final class TSVLog {
+    private let path: String
+    private let columns: [String]
+    private var headerChecked = false
+    private let timeFormat = ISO8601DateFormatter()
+
+    /// `columns` names the fields each `write` is given, not the time.
+    init(file: String, columns: [String]) {
+        path = wpLogDirectory.appendingPathComponent(file).path
+        self.columns = columns
+    }
+
+    func write(_ fields: [String]) {
+        if !headerChecked {
+            headerChecked = true
+            if !FileManager.default.fileExists(atPath: path) {
+                wpAppend(Self.row(["time"] + columns), to: path)
+            }
+        }
+        wpAppend(Self.row([timeFormat.string(from: Date())] + fields), to: path)
+    }
+
+    /// Tabs and line breaks in a field, as in an app's name, would break
+    /// the columns, so they become spaces.
+    nonisolated static func row(_ fields: [String]) -> String {
+        fields.map { $0.replacingOccurrences(of: "\t", with: " ").replacingOccurrences(of: "\n", with: " ") }
+            .joined(separator: "\t") + "\n"
+    }
+}
+
 // MARK: - Window Level Manager (Accessibility API approach)
 
 /// The window number behind an Accessibility window element. Private, but

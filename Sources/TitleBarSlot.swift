@@ -400,7 +400,7 @@ final class TitleBarSlotFinder {
     /// The end of the title bar to look at first. Every answer so far was
     /// found looking from the other end, so changing it forgets them.
     var side: BadgeSide = .default {
-        didSet { if side != oldValue { cache.removeAll() } }
+        didSet { if side != oldValue { cache.removeAll(); comparing.removeAll() } }
     }
     private var bundleIDs: [pid_t: String] = [:]
 
@@ -418,7 +418,8 @@ final class TitleBarSlotFinder {
     func forget(pid: pid_t) {
         bundleIDs[pid] = nil
         cache = cache.filter { $0.key.pid != pid }
-        looking = looking.filter { $0.key.pid != pid }
+        looking = looking.filter { $0.pid != pid }
+        comparing = comparing.filter { $0.key.pid != pid }
     }
 
     private func position(for pid: pid_t) -> BadgePosition? {
@@ -569,53 +570,175 @@ final class TitleBarSlotFinder {
                      topFound: lights != nil, tries: 1, at: now)
     }
 
-    /// Windows being looked at, each with its look's number, so an answer
-    /// that comes back after it was given up on is dropped.
-    private var looking: [WindowKey: Int] = [:]
-    private var looks = 0
+    /// Windows being looked at to place their button (store build).
+    private var looking: Set<WindowKey> = []
     /// The longest a look may take before the window is placed without one.
     nonisolated static let lookTimeout: TimeInterval = 1
     /// Called when a look has come back and a window's spot may have moved.
     var onLooked: (() -> Void)?
 
-    /// Look at a window's title bar, for the store build. One look at a time
-    /// per window, and only when its size settles or it is new, as with
-    /// asking an app; a look that fails or takes too long leaves the button
-    /// beside the traffic lights, or wherever the side chosen puts it.
-    private func look(_ key: WindowKey, size: CGSize, title: String?, badge: CGFloat, probing: Bool) {
-        guard looking[key] == nil else { return }
-        looks += 1
-        let number = looks, prefer = side
-        looking[key] = number
-        let finish = { [weak self] (found: Entry) in
-            guard let self, self.looking[key] == number else { return }
-            var entry = found
-            entry.named(title, at: found.measuredAt)
-            self.looking[key] = nil
-            // The side changed meanwhile, which forgets every answer.
-            guard self.side == prefer else { return }
-            if self.cache[key] == nil { self.makeRoom() }
-            self.cache[key] = entry
-            self.onLooked?()
+    /// What a look found: the placement it gives, and the capture it was read from.
+    typealias Looked = (entry: Entry, pixels: TitleBarPixels)
+
+    /// Answered once, so a capture that comes back after the timeout is dropped.
+    private final class Once { var done = false }
+
+    /// Look at a window's title bar. `apply` is called once: with what was
+    /// found, or nil if the capture failed or took over `lookTimeout`.
+    /// Callers check that the side, which every answer depends on, has not
+    /// changed meanwhile.
+    private func look(_ key: WindowKey, size: CGSize, badge: CGFloat, probing: Bool,
+                      then apply: @escaping (Looked?) -> Void) {
+        let prefer = side, once = Once()
+        let finish = { (found: Looked?) in
+            guard !once.done else { return }
+            once.done = true
+            apply(found)
         }
-        let guess = { Self.unmeasuredEntry(size: size, end: prefer, badge: badge, probing: probing,
-                                           at: ProcessInfo.processInfo.systemUptime) }
         let timeout = Timer.onMain(every: Self.lookTimeout, repeats: false) {
             wplog("titlebar look wid=\(key.id) timed out")
-            finish(guess())
+            finish(nil)
         }
         Task { @MainActor in
             let pixels = await TitleBarLook.capture(windowID: key.id, pid: key.pid, size: size)
-            let entry = pixels.map {
-                Self.lookedEntry($0, size: size, prefer: prefer, badge: badge, probing: probing,
-                                 at: ProcessInfo.processInfo.systemUptime)
+            let found = pixels.map {
+                (entry: Self.lookedEntry($0, size: size, prefer: prefer, badge: badge, probing: probing,
+                                         at: ProcessInfo.processInfo.systemUptime), pixels: $0)
             }
+            let entry = found?.entry
             wplog("titlebar look wid=\(key.id) width=\(Int(size.width)) " + (entry.map {
                 "top=\(Int($0.top)) left=\(Int($0.leftClear)) inset=\($0.right.map { "\(Int($0))" } ?? "none")"
             } ?? "failed"))
             timeout.invalidate()
-            finish(entry ?? guess())
+            finish(found)
         }
+    }
+
+    /// The store build's placement: from a look, only when the window's size
+    /// settles or it is new, as with asking an app. A look that fails leaves
+    /// the button beside the traffic lights, or wherever the side chosen puts it.
+    private func placeByLooking(_ key: WindowKey, size: CGSize, title: String?, badge: CGFloat, probing: Bool) {
+        guard !looking.contains(key) else { return }
+        looking.insert(key)
+        let prefer = side
+        look(key, size: size, badge: badge, probing: probing) { [weak self] found in
+            guard let self else { return }
+            self.looking.remove(key)
+            guard self.side == prefer else { return }
+            var entry = found?.entry ?? Self.unmeasuredEntry(size: size, end: prefer, badge: badge, probing: probing,
+                                                      at: ProcessInfo.processInfo.systemUptime)
+            entry.named(title, at: entry.measuredAt)
+            if self.cache[key] == nil { self.makeRoom() }
+            self.cache[key] = entry
+            self.onLooked?()
+        }
+    }
+
+    // MARK: - Comparing with a look (full build)
+
+    /// Whether the full build also looks at title bars: see `PixelCheck`.
+    var pixelCheck: PixelCheck = .off {
+        didSet { if pixelCheck != oldValue { comparing.removeAll() } }
+    }
+
+    /// A window looked at alongside asking its app, for one size and title.
+    private struct Comparing {
+        let size: CGSize
+        let title: String?
+        /// Accessibility's first answer at this size and title.
+        let axFirst: CGFloat?
+        var looked: Entry?
+        /// The look's drawn columns at its button height (`TitleBarPixels.busyColumns`).
+        var busy: [Bool] = []
+        var lookDone = false
+        var logged = false
+
+        /// Whether this record is about the answer given for `entry`.
+        func matches(_ entry: Entry) -> Bool { size == entry.size && title == entry.title }
+    }
+    private var comparing: [WindowKey: Comparing] = [:]
+
+    /// Whether the look's answer should place the button instead of
+    /// Accessibility's, in fallback mode: where the app named no control at
+    /// all (a tree built lazily answers so at first, and some apps always),
+    /// no spot was found, or the spot is on something drawn that the app
+    /// did not name. An app with a position of its own keeps it.
+    nonisolated static func prefersLook(over ax: Entry, covers: Bool = false) -> Bool {
+        ax.probed && (ax.right == nil || ax.known.isEmpty || covers)
+    }
+
+    /// Whether a button at `x` from the left would cover something drawn.
+    /// The busy columns carry a margin either side of each edge
+    /// (`TitleBarPixels.margin`), so a button only touching that margin,
+    /// flush beside a control, does not count.
+    nonisolated static func covers(_ busy: [Bool], at x: CGFloat, side: CGFloat) -> Bool {
+        let low = max(0, Int(x.rounded()) + TitleBarPixels.margin)
+        let high = min(busy.count, Int((x + side).rounded()) - TitleBarPixels.margin)
+        return low < high && busy[low..<high].contains(true)
+    }
+
+    /// Whether Accessibility's spot covers something the look saw; nil
+    /// when there is no spot or no look to tell.
+    private func axCovers(_ record: Comparing, _ entry: Entry, badge: CGFloat) -> Bool? {
+        guard entry.probed, !record.busy.isEmpty, let x = Self.fromLeft(entry, badge: badge) else { return nil }
+        return Self.covers(record.busy, at: x, side: badge)
+    }
+
+    /// Where an answer puts the button, from the window's left edge.
+    private static func fromLeft(_ entry: Entry, badge: CGFloat) -> CGFloat? {
+        fromLeft(entry.spot(fixed: nil, width: entry.size.width, side: badge), width: entry.size.width, badge: badge)
+    }
+
+    private static func fromLeft(_ spot: BadgeSpot?, width: CGFloat, badge: CGFloat) -> CGFloat? {
+        spot.map { width - $0.right - badge }
+    }
+
+    /// After asking the app about a window: look at it too, once for each size
+    /// and title, and write the two answers down once both are in and the
+    /// app's has settled.
+    private func compare(_ key: WindowKey, ax entry: Entry, badge: CGFloat) {
+        if !(comparing[key]?.matches(entry) ?? false) {
+            // Kept for windows still remembered, as many as those are.
+            if comparing.count >= Self.capacity { comparing = comparing.filter { cache[$0.key] != nil } }
+            comparing[key] = Comparing(size: entry.size, title: entry.title, axFirst: Self.fromLeft(entry, badge: badge))
+            let prefer = side
+            look(key, size: entry.size, badge: badge, probing: true) { [weak self, entry] found in
+                guard let self, self.side == prefer, var record = self.comparing[key], record.matches(entry) else { return }
+                record.looked = found?.entry
+                // Only the columns are kept, not the capture.
+                record.busy = found.map { $0.pixels.busyColumns(top: $0.entry.top, side: badge) } ?? []
+                record.lookDone = true
+                self.comparing[key] = record
+                if let ax = self.cache[key] { self.logIfReady(key, ax: ax, badge: badge) }
+                if self.pixelCheck == .fallback { self.onLooked?() }
+            }
+        }
+        logIfReady(key, ax: entry, badge: badge)
+    }
+
+    private func logIfReady(_ key: WindowKey, ax entry: Entry, badge: CGFloat) {
+        guard var record = comparing[key], record.lookDone, !record.logged, record.matches(entry),
+              !entry.probed || entry.sure || entry.tries >= Self.triesAllowed(entry) else { return }
+        record.logged = true
+        comparing[key] = record
+        let width = entry.size.width
+        let own = entry.probed ? nil : Self.fromLeft(
+            position(for: key.pid)?.spot(width: width, side: badge, leftClear: entry.leftClear, automaticTop: entry.top),
+            width: width, badge: badge)
+        TitleBarComparison.log.write(TitleBarComparison(
+            app: bundleID(of: key.pid), width: width, side: side,
+            axFirst: record.axFirst, axFinal: entry.probed ? Self.fromLeft(entry, badge: badge) : nil,
+            axTries: entry.tries, axControls: entry.known.count, axTop: entry.top,
+            axCovers: axCovers(record, entry, badge: badge), pixel: record.looked.flatMap { Self.fromLeft($0, badge: badge) }, pixelTop: record.looked?.top,
+            lookFailed: record.looked == nil, own: own).fields)
+    }
+
+    /// The answer the button is placed by: Accessibility's, or in fallback
+    /// mode the look's where Accessibility's is not worth having.
+    private func answer(_ key: WindowKey, _ entry: Entry, badge: CGFloat) -> Entry {
+        guard pixelCheck == .fallback, let record = comparing[key], record.matches(entry), let looked = record.looked,
+              Self.prefersLook(over: entry, covers: axCovers(record, entry, badge: badge) ?? false) else { return entry }
+        return looked
     }
 
     /// Where on the window to place the badge.
@@ -643,7 +766,7 @@ final class TitleBarSlotFinder {
             // Nothing to ask: look at the window instead. Until the look comes
             // back the button stays where it was, and a window seen for the
             // first time shows none rather than one that jumps a moment later.
-            look(key, size: frame.size, title: title, badge: side, probing: fixed == nil)
+            placeByLooking(key, size: frame.size, title: title, badge: side, probing: fixed == nil)
             guard let old else { return nil }
             entry = old
         } else if Self.shouldMeasure(old, now: now, dragging: dragging) {
@@ -680,15 +803,17 @@ final class TitleBarSlotFinder {
             }
             if old == nil { makeRoom() }
             entry.named(title, at: finished)
+            if pixelCheck != .off { compare(key, ax: entry, badge: side) }
         } else {
             entry = old!
         }
         cache[key] = entry
         // A window being looked at is checked again when the look comes back.
-        if looking[key] == nil, let due = Self.nextMeasurement(for: entry, now: now, dragging: dragging) {
+        if !looking.contains(key),
+           let due = Self.nextMeasurement(for: entry, now: now, dragging: dragging) {
             nextRecheckAt = min(nextRecheckAt ?? due, due)
         }
-        return entry.spot(fixed: fixed, width: frame.width, side: side)
+        return answer(key, entry, badge: side).spot(fixed: fixed, width: frame.width, side: side)
     }
 
     /// The last answer for a window, without asking again.
@@ -698,7 +823,7 @@ final class TitleBarSlotFinder {
         let key = WindowKey(pid: pid, id: windowID)
         guard let entry = cache[key] else { return nil }
         cache[key]?.usedAt = ProcessInfo.processInfo.systemUptime
-        return (entry.size, entry.spot(fixed: position(for: pid), width: entry.size.width, side: side))
+        return (entry.size, answer(key, entry, badge: side).spot(fixed: position(for: pid), width: entry.size.width, side: side))
     }
 
     /// What a button dragged on a window keeps to, as last measured: where its
