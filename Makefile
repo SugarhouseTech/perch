@@ -109,6 +109,10 @@ MAS_TEAM_ID      ?=
 MAS_APP_SIGN_ID  ?=
 MAS_PKG_SIGN_ID  ?=
 MAS_PROFILE      ?=
+# A keychain to sign from instead of the default search list (perch-operations
+# passes the shared build keychain).
+MAS_KEYCHAIN     ?=
+MAS_KEYCHAIN_FLAG = $(if $(MAS_KEYCHAIN),--keychain "$(MAS_KEYCHAIN)")
 # Every upload needs a larger build number than the last. The commit count only
 # grows on main, as for the direct download.
 MAS_BUILD_NUMBER ?= $(shell git rev-list --count HEAD)
@@ -131,6 +135,7 @@ define mas_bundle
 	mkdir -p "$(2)/Contents/MacOS" "$(2)/Contents/Resources" && \
 	cp "$$BIN" "$(2)/Contents/MacOS/$(BUNDLE_NAME)" && \
 	cp -R Resources/ "$(2)/Contents/Resources/" && \
+	cp PrivacyInfo.xcprivacy "$(2)/Contents/Resources/" && \
 	cp Info.plist "$(2)/Contents/Info.plist" && \
 	$(PLISTBUDDY) -c "Set :CFBundleIdentifier $(1)" \
 		-c "Set :CFBundleName $(3)" -c "Set :CFBundleDisplayName $(3)" \
@@ -189,8 +194,9 @@ mas-pkg:
 	cp $(MAS_ENTITLEMENTS) "$$ENT" && \
 	$(PLISTBUDDY) -c "Add :com.apple.application-identifier string $(MAS_TEAM_ID).$(MAS_BUNDLE_ID)" \
 		-c "Add :com.apple.developer.team-identifier string $(MAS_TEAM_ID)" "$$ENT" && \
-	codesign --force --sign "$(MAS_APP_SIGN_ID)" --timestamp --entitlements "$$ENT" "$(MAS_APP)" && \
+	codesign --force --sign "$(MAS_APP_SIGN_ID)" $(MAS_KEYCHAIN_FLAG) --timestamp --entitlements "$$ENT" "$(MAS_APP)" && \
 	codesign --verify --strict "$(MAS_APP)" && \
-	productbuild --component "$(MAS_APP)" /Applications --sign "$(MAS_PKG_SIGN_ID)" "$(MAS_PKG)" && \
-	echo "Built $(MAS_PKG). Validate it with Transporter or: xcrun altool --validate-app -t macos -f $(MAS_PKG)"
+	productbuild --component "$(MAS_APP)" /Applications --sign "$(MAS_PKG_SIGN_ID)" $(MAS_KEYCHAIN_FLAG) "$(MAS_PKG)" && \
+	pkgutil --check-signature "$(MAS_PKG)" >/dev/null && \
+	echo "Built $(MAS_PKG)"
 
