@@ -121,8 +121,8 @@ nonisolated enum BadgeOffsets {
     /// The position an app added in Settings starts at: its built-in one, or
     /// `automatic`, where the button already is (see `lastAutomatic`).
     static func starting(for bundleID: String, automatic: BadgePosition?) -> BadgePosition {
-        if let distance = builtIn[bundleID] { return BadgePosition(anchor: .right, distance: distance) }
-        return automatic ?? BadgePosition(anchor: .right, distance: range.lowerBound)
+        builtIn[bundleID].map { BadgePosition(anchor: .right, distance: $0) }
+            ?? automatic ?? BadgePosition(anchor: .right, distance: range.lowerBound)
     }
 
     /// Forget everything about the app: automatic placement, a button on
@@ -163,9 +163,10 @@ nonisolated enum BadgeAnchor: String, CaseIterable, Sendable {
 
     /// A dropped button this close to an edge, as a share of the window's
     /// width, belongs to that edge's group: but never further in than
-    /// `TitleBarSlot.endReach`, past which a very wide window's title bar is
-    /// open space between groups.
+    /// `maxEdgeZone`, past which a very wide window's title bar is open space
+    /// between groups.
     static let edgeZone: CGFloat = 0.25
+    static let maxEdgeZone: CGFloat = 400
 }
 
 /// Where an app's perch button goes, set by dragging it or in Settings.
@@ -210,11 +211,11 @@ nonisolated struct BadgePosition: Equatable, Sendable {
 
     /// A button `right` from the right edge of a window this wide, measured
     /// from whichever edge is nearer.
-    static func nearerEdge(right: CGFloat, width: CGFloat, side: CGFloat) -> BadgePosition {
+    static func nearerEdge(right: CGFloat, width: CGFloat, side: CGFloat, top: Double? = nil) -> BadgePosition {
         let fromLeft = width - right - side
         return fromLeft < right
-            ? BadgePosition(anchor: .left, distance: Double(fromLeft))
-            : BadgePosition(anchor: .right, distance: Double(right))
+            ? BadgePosition(anchor: .left, distance: Double(fromLeft), top: top)
+            : BadgePosition(anchor: .right, distance: Double(right), top: top)
     }
 
     /// Whether the button fits a window this wide: not past the other edge,
@@ -254,7 +255,7 @@ nonisolated struct BadgePosition: Equatable, Sendable {
                         automaticTop: CGFloat?) -> BadgePosition {
         let fromLeft = origin.x - frame.minX
         let fromRight = frame.maxX - origin.x - side
-        let zone = min(frame.width * BadgeAnchor.edgeZone, TitleBarSlot.endReach)
+        let zone = min(frame.width * BadgeAnchor.edgeZone, BadgeAnchor.maxEdgeZone)
         let top = frame.maxY - origin.y - side
         let height = top == automaticTop ? nil : Double(top)
         if min(fromLeft, fromRight) > zone {
@@ -268,9 +269,7 @@ nonisolated struct BadgePosition: Equatable, Sendable {
             let across = whole.rounded(middle < frame.midX ? .up : .down) / 100
             return BadgePosition(anchor: .across, distance: across, top: height)
         }
-        return fromLeft < fromRight
-            ? BadgePosition(anchor: .left, distance: Double(fromLeft), top: height)
-            : BadgePosition(anchor: .right, distance: Double(fromRight), top: height)
+        return nearerEdge(right: fromRight, width: frame.width, side: side, top: height)
     }
 
     /// Where a button being dragged on a window with this frame may go: the

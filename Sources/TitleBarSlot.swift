@@ -32,9 +32,7 @@ nonisolated enum TitleBarSlot {
     /// Clear space between the badge and a control to its left: about the
     /// space between the traffic lights themselves.
     static let leftGap: CGFloat = 12
-    /// How far in from either edge a title bar's groups of controls reach:
-    /// the automatic search looks no further from its first end, and a
-    /// dropped button further in than this is between groups.
+    /// How far in from its first end the automatic search looks.
     static let endReach: CGFloat = 400
     /// Never ask more than this many points about one window, across all rows.
     static let maxProbes = 64
@@ -59,8 +57,10 @@ nonisolated enum TitleBarSlot {
                       leftClear: CGFloat = leftExclusion, leftStart: CGFloat? = nil,
                       probe: (CGFloat, CGFloat) -> Probe) -> CGFloat? {
         guard side > 0, width >= leftClear + side + margin else { return nil }
-        let last = Int(((width - leftClear - side - margin) / step).rounded(.down))
-        let leftFirst = min(last, Int(((width - (leftStart ?? leftClear) - side - margin) / step).rounded(.down)))
+        /// The last candidate whose left side is at least `fromLeft` in.
+        func candidate(fromLeft: CGFloat) -> Int { Int(((width - fromLeft - side - margin) / step).rounded(.down)) }
+        let last = candidate(fromLeft: leftClear)
+        let leftFirst = candidate(fromLeft: max(leftStart ?? leftClear, leftClear))
         let endLimit = min(width / 2, endReach)
         let rightEnd = min(last, Int(((endLimit - side - margin) / step).rounded(.down)))
         let leftEnd = max(0, Int(((width - endLimit - margin) / step).rounded(.up)))
@@ -714,24 +714,17 @@ final class TitleBarSlotFinder {
             wplog("titlebar close button wid=\(windowID): button err \(buttonError.rawValue)")
             return nil
         }
-        return (f.midY, zoomMaxX(of: window, deadline: deadline),
-                title ? titleFrame(of: window, deadline: deadline) : nil)
+        return (f.midY, frame(of: kAXZoomButtonAttribute, in: window, deadline: deadline)?.maxX,
+                title ? frame(of: kAXTitleUIElementAttribute, in: window, deadline: deadline) : nil)
     }
 
-    private static func zoomMaxX(of window: AXUIElement, deadline: TimeInterval) -> CGFloat? {
-        var zoom: AnyObject?
-        guard setTimeout(window, before: deadline),
-              AXUIElementCopyAttributeValue(window, kAXZoomButtonAttribute as CFString, &zoom) == .success,
-              let zoomButton = WindowLevelManager.element(from: zoom) else { return nil }
-        return frame(of: zoomButton, deadline: deadline)?.maxX
-    }
-
-    private static func titleFrame(of window: AXUIElement, deadline: TimeInterval) -> CGRect? {
+    /// The frame of the part of a window named by `attribute`, if it has one.
+    private static func frame(of attribute: String, in window: AXUIElement, deadline: TimeInterval) -> CGRect? {
         var ref: AnyObject?
         guard setTimeout(window, before: deadline),
-              AXUIElementCopyAttributeValue(window, kAXTitleUIElementAttribute as CFString, &ref) == .success,
-              let text = WindowLevelManager.element(from: ref) else { return nil }
-        return frame(of: text, deadline: deadline)
+              AXUIElementCopyAttributeValue(window, attribute as CFString, &ref) == .success,
+              let part = WindowLevelManager.element(from: ref) else { return nil }
+        return frame(of: part, deadline: deadline)
     }
 
     /// The app's Accessibility element for a window. Most apps list it among
