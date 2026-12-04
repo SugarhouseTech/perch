@@ -85,10 +85,11 @@ Sparkle and licensing are absent, as in any build without `PERCH_DIRECT`.
   to buy (guideline 3.1.1): Settings thanks the buyer instead of the source
   build's "Buy Perch", and its help link opens the guide on GitHub rather
   than the website's page for Perch, which sells the download
-  (`Edition.helpLink`, with a test). Two links remain one step from a price:
-  the guide links the README, which says what the download costs, and "Source
-  on GitHub" opens the README. If review objects, a help page on
-  sugarhouse.tech that does not sell is the fix: point `PerchInfo.guide` at it.
+  (`Edition.helpLink`, with a test). The README, one step away through "Source
+  on GitHub" and the guide, leads with the App Store version and names no
+  price, but it does link the direct download's page. If review objects, a
+  help page on sugarhouse.tech that does not sell is the fix: point
+  `PerchInfo.guide` at it.
 - **Forwarding, if it is ever added back.** Posting events works in the sandbox
   with the PostEvent permission, but a clipboard manager was refused twice
   under 2.4.5 for exactly that ([thread 820594](https://developer.apple.com/forums/thread/820594)).
