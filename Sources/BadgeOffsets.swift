@@ -33,7 +33,7 @@ nonisolated enum BadgeOffsets {
 
     /// Where the automatic placement last put the button in each app, so an
     /// app added in Settings starts from there rather than from the corner.
-    @MainActor static var lastAutomatic: [String: Double] = [:]
+    @MainActor static var lastAutomatic: [String: BadgePosition] = [:]
 
     /// From the edge, as the automatic placement would have it with nothing
     /// in the way, to half the widest display: a dragged button is measured
@@ -120,8 +120,9 @@ nonisolated enum BadgeOffsets {
 
     /// The position an app added in Settings starts at: its built-in one, or
     /// `automatic`, where the button already is (see `lastAutomatic`).
-    static func starting(for bundleID: String, automatic: Double?) -> BadgePosition {
-        BadgePosition(anchor: .right, distance: builtIn[bundleID] ?? automatic ?? range.lowerBound)
+    static func starting(for bundleID: String, automatic: BadgePosition?) -> BadgePosition {
+        if let distance = builtIn[bundleID] { return BadgePosition(anchor: .right, distance: distance) }
+        return automatic ?? BadgePosition(anchor: .right, distance: range.lowerBound)
     }
 
     /// Forget everything about the app: automatic placement, a button on
@@ -203,6 +204,15 @@ nonisolated struct BadgePosition: Equatable, Sendable {
               let distance = parts["distance"] as? NSNumber,
               let anchor = (parts["anchor"] as? String).flatMap(BadgeAnchor.init(rawValue:)) else { return nil }
         self.init(anchor: anchor, distance: distance.doubleValue, top: (parts["top"] as? NSNumber)?.doubleValue)
+    }
+
+    /// A button `right` from the right edge of a window this wide, measured
+    /// from whichever edge is nearer.
+    static func nearerEdge(right: CGFloat, width: CGFloat, side: CGFloat) -> BadgePosition {
+        let fromLeft = width - right - side
+        return fromLeft < right
+            ? BadgePosition(anchor: .left, distance: Double(fromLeft))
+            : BadgePosition(anchor: .right, distance: Double(right))
     }
 
     /// Whether the button fits a window this wide: not past the other edge,

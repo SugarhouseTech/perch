@@ -250,8 +250,18 @@ final class TitleBarSlotFinder {
             if let spot = fixed?.spot(width: width, side: side, leftClear: leftClear, automaticTop: top) {
                 return spot
             }
-            guard probed, let right, right + side <= width - TitleBarSlot.leftExclusion else { return nil }
-            return BadgeSpot(right: right, top: besideTop ?? top)
+            return automatic(side: side)?.spot(width: width, side: side, leftClear: leftClear,
+                                               automaticTop: besideTop ?? top)
+        }
+
+        /// Where the search put the button, measured from the nearer edge.
+        /// A window being resized is not asked again until it settles, and
+        /// meanwhile the button keeps that distance: one beside the traffic
+        /// lights stays beside them rather than riding along with the right
+        /// edge and jumping back when the drag ends.
+        func automatic(side: CGFloat) -> BadgePosition? {
+            guard probed, let right else { return nil }
+            return BadgePosition.nearerEdge(right: right, width: size.width, side: side)
         }
 
         /// Note the window's current size.
@@ -487,8 +497,8 @@ final class TitleBarSlotFinder {
                               sure: settled, known: merged.known,
                               grew: merged.grew, topFound: topFound, tries: tries, at: finished)
                 let id = bundleID(of: pid)
-                if let right, !merged.known.isEmpty, !id.isEmpty {
-                    BadgeOffsets.lastAutomatic[id] = Double(right)
+                if !merged.known.isEmpty, !id.isEmpty, let position = entry.automatic(side: side) {
+                    BadgeOffsets.lastAutomatic[id] = position
                 }
             } else {
                 // Only the height to find: done once it is found.
@@ -831,9 +841,10 @@ nonisolated enum BadgeSide: String, CaseIterable, Sendable {
     case left
 
     static let key = "badgeSide"
-    /// The store build cannot see a toolbar's buttons, and the left end is the
-    /// one nearly every title bar leaves clear.
-    static let `default`: BadgeSide = StoreBuild.usesAccessibility ? .right : .left
+    /// Nearly every title bar leaves the space beside the traffic lights
+    /// clear, and it is the last part of a toolbar to be squeezed as a window
+    /// narrows. The right end is where toolbars keep their buttons.
+    static let `default`: BadgeSide = .left
 
     static func stored(in defaults: UserDefaults) -> BadgeSide {
         defaults.string(forKey: key).flatMap(BadgeSide.init(rawValue:)) ?? .default

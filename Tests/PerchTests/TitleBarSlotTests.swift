@@ -273,7 +273,7 @@ final class TitleBarRecheckTests: XCTestCase {
         let name = "BadgeSideTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
-        let fallback: BadgeSide = StoreBuild.isSandboxed ? .left : .right
+        let fallback: BadgeSide = .left
         #expect(BadgeSide.default == fallback)
         #expect(BadgeSide.stored(in: defaults) == fallback)
         defaults.set("left", forKey: BadgeSide.key)
@@ -371,6 +371,38 @@ final class TitleBarRecheckTests: XCTestCase {
                                              right: nil, top: 5, sure: true, probed: false, tries: 1, at: 10)
         #expect(entry.spot(fixed: distance, width: 900, side: 22) == BadgeSpot(right: 90, top: 5))
         #expect(TitleBarSlotFinder.nextMeasurement(for: entry, now: 60, dragging: false) == nil)
+    }
+}
+
+/// While a window is being resized it is not measured again, so the last
+/// answer has to hold up at the new width.
+@Suite struct AutomaticSpotDuringResizeTests {
+    private let side: CGFloat = 22
+    private let size = CGSize(width: 1000, height: 600)
+
+    private func entry(fromLeft: CGFloat) -> TitleBarSlotFinder.Entry {
+        TitleBarSlotFinder.Entry(size: size, right: size.width - fromLeft - side, top: 5, leftClear: 82,
+                                 sure: true, tries: 1, at: 0)
+    }
+
+    @Test func aButtonBesideTheTrafficLightsStaysBesideThem() {
+        let found = entry(fromLeft: 82).spot(fixed: nil, width: 700, side: side)
+        #expect(found.map { 700 - $0.right - side } == 82)
+    }
+
+    @Test func aButtonNearTheRightEdgeKeepsToIt() {
+        let corner = TitleBarSlotFinder.Entry(size: size, right: 40, top: 5, sure: true, tries: 1, at: 0)
+        #expect(corner.spot(fixed: nil, width: 700, side: side)?.right == 40)
+    }
+
+    @Test func aWindowNarrowedPastTheButtonHidesItUntilMeasured() {
+        #expect(entry(fromLeft: 300).spot(fixed: nil, width: 310, side: side) == nil)
+    }
+
+    @Test func whereTheButtonIsReadsAsAPosition() {
+        #expect(entry(fromLeft: 82).automatic(side: side) == BadgePosition(anchor: .left, distance: 82))
+        let corner = TitleBarSlotFinder.Entry(size: size, right: 40, top: 5, sure: true, tries: 1, at: 0)
+        #expect(corner.automatic(side: side) == BadgePosition(anchor: .right, distance: 40))
     }
 }
 

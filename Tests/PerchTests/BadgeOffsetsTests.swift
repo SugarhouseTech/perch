@@ -106,9 +106,9 @@ private func across(_ percent: Double, top: Double? = nil) -> BadgePosition {
 
     @Test func anAddedAppStartsWhereTheButtonAlreadyIs() {
         #expect(BadgeOffsets.starting(for: "a", automatic: nil) == right(BadgeOffsets.range.lowerBound))
-        #expect(BadgeOffsets.starting(for: "a", automatic: 143.6) == right(144))
-        #expect(BadgeOffsets.starting(for: "a", automatic: 9_000) == right(BadgeOffsets.range.upperBound))
-        #expect(BadgeOffsets.starting(for: "com.hnc.Discord", automatic: 10) == right(90))
+        #expect(BadgeOffsets.starting(for: "a", automatic: right(143.6)) == right(144))
+        #expect(BadgeOffsets.starting(for: "a", automatic: left(82)) == left(82))
+        #expect(BadgeOffsets.starting(for: "com.hnc.Discord", automatic: left(82)) == right(90))
     }
 }
 
