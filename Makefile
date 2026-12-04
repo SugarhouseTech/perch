@@ -132,7 +132,11 @@ define mas_bundle
 		"$(2)/Contents/Info.plist"
 endef
 
+# A sandboxed app's Screen Recording grant is tied to its signature, and an
+# ad hoc one changes with every build, so the grant would never stick.
 mas-app:
+	@test "$(LOCAL_SIGN_ID)" != "-" || \
+		{ echo "error: set LOCAL_SIGN_ID to a Developer ID in local.mk (in a worktree: ln -s ../perch/local.mk local.mk)" >&2; exit 1; }
 	$(call mas_bundle,$(MAS_LOCAL_BUNDLE_ID),$(MAS_LOCAL_APP),$(MAS_LOCAL_NAME)) && \
 	codesign --force --sign "$(LOCAL_SIGN_ID)" $(LOCAL_SIGN_FLAGS) --entitlements $(MAS_ENTITLEMENTS) "$(MAS_LOCAL_APP)" && \
 	codesign --verify --strict "$(MAS_LOCAL_APP)" && \
