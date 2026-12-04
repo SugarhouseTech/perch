@@ -35,9 +35,10 @@ nonisolated struct TitleBarPixels {
     }
 
     /// A capture drawn at `width` by `height` pixels, one to a point,
-    /// whatever its own scale.
-    init(_ image: CGImage, width: Int, height: Int) {
-        var rgba = [UInt8](repeating: 0, count: max(0, width * height * 4))
+    /// whatever its own scale, or nil if it cannot be drawn.
+    init?(_ image: CGImage, width: Int, height: Int) {
+        guard width > 0, height > 0 else { return nil }
+        var rgba = [UInt8](repeating: 0, count: width * height * 4)
         let drawn = rgba.withUnsafeMutableBytes { buffer -> Bool in
             guard let ctx = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
                                       bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
@@ -46,7 +47,8 @@ nonisolated struct TitleBarPixels {
             ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
             return true
         }
-        self.init(width: width, height: height, rgba: drawn ? rgba : [])
+        guard drawn else { return nil }
+        self.init(width: width, height: height, rgba: rgba)
     }
 
     /// Whether the pixel differs from the one to its left or above it.

@@ -174,19 +174,19 @@ nonisolated enum TitleBarSlot {
         return title.maxX + leftGap
     }
 
-    /// The same from a capture's busy columns, where a title is something
-    /// drawn right beside the traffic lights: it runs until a gap as wide as
-    /// `leftGap`, wider than the space between words.
+    /// The same from a capture's busy columns: the first thing drawn past
+    /// the traffic lights, running until a gap as wide as `leftGap`, wider
+    /// than the space between words, is taken for the title.
     static func leftStart(leftClear: CGFloat, busy: [Bool]) -> CGFloat {
-        let first = Int(leftClear)
-        guard first >= 0, first + 16 < busy.count,
-              let start = (first...(first + 16)).first(where: { busy[$0] }) else { return leftClear }
+        let first = max(0, Int(leftClear - 8))
+        guard first < busy.count, let start = busy[first...].firstIndex(of: true) else { return leftClear }
         var end = start, free = 0
         for x in start..<busy.count {
             if busy[x] { end = x; free = 0 } else { free += 1 }
             if free >= Int(leftGap) { break }
         }
-        return CGFloat(end + 1) + leftGap
+        return leftStart(leftClear: leftClear,
+                         title: CGRect(x: CGFloat(start), y: 0, width: CGFloat(end + 1 - start), height: 1))
     }
 
     /// How far from the window's left edge a badge must start: `leftGap`
@@ -283,7 +283,7 @@ final class TitleBarSlotFinder {
         /// When the window first left the measured size, if it has.
         var driftSince: TimeInterval?
         /// The window's title when measured, the one it last had, and since
-        /// when: see `titleMoved(at:)`.
+        /// when: see `titleDue`.
         private(set) var title: String?
         private(set) var seenTitle: String?
         private(set) var titleSince: TimeInterval = 0
@@ -336,17 +336,11 @@ final class TitleBarSlotFinder {
             titleSince = now
         }
 
-        /// Whether to measure again for a new title. Only for a button found
-        /// at the left, where macOS 27 draws a title and the button may sit
-        /// after it; only once the title has held for `titleSettle`, and no
-        /// more often than `titleInterval`, as some titles never stop
-        /// changing (a terminal's, a page loading).
-        func titleMoved(at now: TimeInterval) -> Bool {
-            guard let due = titleDue else { return false }
-            return now >= due
-        }
-
-        /// When a new title will be worth measuring for, if it will.
+        /// When a new title will be worth measuring again for, if it will.
+        /// Only for a button found at the left, where macOS 27 draws a title
+        /// and the button may sit after it; only once the title has held for
+        /// `titleSettle`, and no more often than `titleInterval`, as some
+        /// titles never stop changing (a terminal's, a page loading).
         fileprivate var titleDue: TimeInterval? {
             guard seenTitle != title, let right, right > size.width / 2 else { return nil }
             return max(titleSince + TitleBarSlotFinder.titleSettle, measuredAt + TitleBarSlotFinder.titleInterval)
@@ -472,7 +466,7 @@ final class TitleBarSlotFinder {
         guard let entry else { return true }
         if dragging { return false }
         if entry.seenSize != entry.size { return now - entry.seenSince >= settle }
-        if entry.titleMoved(at: now) { return true }
+        if let due = entry.titleDue, now >= due { return true }
         if entry.sure || entry.tries >= triesAllowed(entry) { return false }
         return now - entry.measuredAt >= recheckDelay(afterTries: entry.tries)
     }
@@ -611,7 +605,7 @@ final class TitleBarSlotFinder {
             finish(guess())
         }
         Task { @MainActor in
-            let pixels = await TitleBarLook.capture(windowID: key.id, size: size)
+            let pixels = await TitleBarLook.capture(windowID: key.id, pid: key.pid, size: size)
             let entry = pixels.map {
                 Self.lookedEntry($0, size: size, prefer: prefer, badge: badge, probing: probing,
                                  at: ProcessInfo.processInfo.systemUptime)
@@ -627,7 +621,7 @@ final class TitleBarSlotFinder {
     /// Where on the window to place the badge.
     ///
     /// - Parameter title: the window's title, if it is known: a button after
-    ///   the title is placed again when it changes (see `Entry.titleMoved`).
+    ///   the title is placed again when it changes (see `Entry.titleDue`).
     func spot(pid: pid_t, windowID: UInt32, frame: NSRect, title: String?, side: CGFloat) -> BadgeSpot? {
         let now = ProcessInfo.processInfo.systemUptime
         let key = WindowKey(pid: pid, id: windowID)

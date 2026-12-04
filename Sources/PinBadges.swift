@@ -329,14 +329,21 @@ final class PinBadgeController {
         observedPID = pid
     }
 
+    /// How long titles must be quiet before a pass notes the new one.
+    private static let titleQuiet: TimeInterval = 0.3
+
     /// A title changed in the active app: a window's, which a button placed
-    /// after it may now cover, or any other element's. Some change all the
-    /// time (a terminal running a command, a spinner), so this only waits:
-    /// once titles have been quiet for as long as a new one must hold to be
-    /// measured for, one pass sees whether the button should move.
+    /// after it may now cover, or any other element's. Some change many times
+    /// a second (a terminal running a command, a spinner), so this only
+    /// waits for them to stop: one pass then notes the window's title, and
+    /// the finder decides when, if ever, to place the button again
+    /// (`TitleBarSlotFinder.Entry.titleDue`).
     fileprivate func titleChanged() {
-        titleTimer?.invalidate()
-        titleTimer = Timer.onMain(every: TitleBarSlotFinder.titleSettle + 0.05, repeats: false) { [weak self] in
+        if let titleTimer {
+            titleTimer.fireDate = Date(timeIntervalSinceNow: Self.titleQuiet)
+            return
+        }
+        titleTimer = Timer.onMain(every: Self.titleQuiet, repeats: false) { [weak self] in
             guard let self else { return }
             self.titleTimer = nil
             self.refresh(following: false)

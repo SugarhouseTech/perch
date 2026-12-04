@@ -193,7 +193,7 @@ private struct DrawnBar {
         ctx.setFillColor(gray: 0.2, alpha: 1)
         // 200 to 240 points across, 10 to 22 points down: rows count from the bottom here.
         ctx.fill(CGRect(x: 400, y: 112 - 44, width: 80, height: 24))
-        let pixels = TitleBarPixels(ctx.makeImage()!, width: 600, height: 56)
+        let pixels = TitleBarPixels(ctx.makeImage()!, width: 600, height: 56)!
         let busy = pixels.busyColumns(top: 5, side: 22)
         #expect(busy[200] && busy[239])
         #expect(!busy[190] && !busy[250])
