@@ -57,6 +57,11 @@ struct SettingsHeader: View {
                     .controlSize(.small)
             }
         }
+        #elseif PERCH_MAS
+        // Bought from the App Store, which also forbids pointing anywhere
+        // else to pay (guideline 3.1.1).
+        Text("Thank you for supporting Perch!")
+            .foregroundStyle(.secondary)
         #else
         // A build from source has no licence of its own: point to the one
         // that pays for Perch.

@@ -77,6 +77,10 @@ Sparkle and licensing are absent, as in any build without `PERCH_DIRECT`.
   menu and when the app is opened again.
 - **Floating above other apps.** Several store apps do this. Perch shows only
   windows the user perches.
+- **Paying elsewhere.** Nothing in the store build may point to another way
+  to buy (guideline 3.1.1): Settings thanks the buyer instead of the source
+  build's "Buy Perch". The Perch website link stays, for help; if the page it
+  opens leads with buying the download, review may object to that too.
 - **Forwarding, if it is ever added back.** Posting events works in the sandbox
   with the PostEvent permission, but a clipboard manager was refused twice
   under 2.4.5 for exactly that ([thread 820594](https://developer.apple.com/forums/thread/820594)).
