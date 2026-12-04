@@ -41,7 +41,12 @@ Sparkle and licensing are absent, as in any build without `PERCH_DIRECT`.
 
 ## Building and trying it
 
-- `make mas-test` runs the unit tests with `PERCH_MAS=1`.
+- `make mas-test` runs the unit tests with `PERCH_MAS=1`. `make mas-check`
+  assembles the store's own bundle, signed ad hoc, and checks it is sandboxed
+  and free of the private call; `make release-check` runs it after all three
+  test suites, and perch-operations runs that before every release.
+- The build number (`CFBundleVersion`) is the commit count on `main`, as for
+  the direct download, so each upload's is larger than the last.
 - `make mas-app` builds a universal, sandboxed `.build/mas/Perch-MAS.app`
   under the identifier `tech.sugarhouse.Perch.sandboxed`, so its name, its
   container and its Screen Recording grant stay apart from an installed Perch.
@@ -65,8 +70,7 @@ Sparkle and licensing are absent, as in any build without `PERCH_DIRECT`.
 2. Set `MAS_TEAM_ID`, `MAS_APP_SIGN_ID` ("Apple Distribution: …"),
    `MAS_PKG_SIGN_ID` ("3rd Party Mac Developer Installer: …") and
    `MAS_PROFILE` in `local.mk`.
-3. Raise `CFBundleVersion` in `Info.plist`; each upload needs a new one.
-4. `make mas-pkg` writes `.build/mas/Perch.pkg`. Validate and upload it with
+3. `make mas-pkg` writes `.build/mas/Perch.pkg`. Validate and upload it with
    Transporter or `xcrun altool`.
 
 ## Review risks

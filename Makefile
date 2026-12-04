@@ -43,7 +43,7 @@ INSTALL_DIR      ?= /Applications
 LSREGISTER       := /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 PLISTBUDDY       := /usr/libexec/PlistBuddy
 
-.PHONY: app install run test test-all clean mas-test mas-app mas-run mas-install mas-pkg
+.PHONY: app install run test test-all release-check clean mas-test mas-check mas-app mas-run mas-install mas-pkg
 
 # Unit tests: the logic, with no windows, permissions or screen capture.
 # Swift Testing runs them in parallel; the older XCTest suites run alongside.
@@ -109,6 +109,9 @@ MAS_TEAM_ID      ?=
 MAS_APP_SIGN_ID  ?=
 MAS_PKG_SIGN_ID  ?=
 MAS_PROFILE      ?=
+# Every upload needs a larger build number than the last. The commit count only
+# grows on main, as for the direct download.
+MAS_BUILD_NUMBER ?= $(shell git rev-list --count HEAD)
 
 mas-test:
 	PERCH_MAS=1 swift test --scratch-path $(MAS_SCRATCH)
@@ -131,6 +134,7 @@ define mas_bundle
 	cp Info.plist "$(2)/Contents/Info.plist" && \
 	$(PLISTBUDDY) -c "Set :CFBundleIdentifier $(1)" \
 		-c "Set :CFBundleName $(3)" -c "Set :CFBundleDisplayName $(3)" \
+		-c "Set :CFBundleVersion $(MAS_BUILD_NUMBER)" \
 		-c "Add :LSApplicationCategoryType string public.app-category.productivity" \
 		-c "Add :ITSAppUsesNonExemptEncryption bool false" \
 		-c "Add :NSHumanReadableCopyright string Copyright © Sugarhouse Tech LLC" \
@@ -147,6 +151,19 @@ mas-app:
 	codesign --verify --strict "$(MAS_LOCAL_APP)" && \
 	codesign -d --entitlements - "$(MAS_LOCAL_APP)" 2>/dev/null | grep -q app-sandbox && \
 	echo "Built $(MAS_LOCAL_APP) (sandboxed, $(MAS_LOCAL_BUNDLE_ID))"
+
+# The store's own bundle, signed ad hoc: proves the store build assembles,
+# leaves out the private call and is sandboxed, with no store identities.
+mas-check:
+	$(call mas_bundle,$(MAS_BUNDLE_ID),$(MAS_APP),$(BUNDLE_NAME)) && \
+	codesign --force --sign - --entitlements $(MAS_ENTITLEMENTS) "$(MAS_APP)" && \
+	codesign --verify --strict "$(MAS_APP)" && \
+	codesign -d --entitlements - "$(MAS_APP)" 2>/dev/null | grep -q app-sandbox && \
+	echo "Store build checks out: $(MAS_APP)"
+
+# What a release of any build must pass: all three test suites, and the
+# store build assembled. perch-operations runs it before every release.
+release-check: test-all mas-check
 
 mas-run: mas-app
 	pkill -f "$(CURDIR)/$(MAS_LOCAL_APP)/Contents/MacOS/" && sleep 1 || true; \
