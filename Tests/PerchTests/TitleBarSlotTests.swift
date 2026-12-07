@@ -355,6 +355,32 @@ final class TitleBarRecheckTests: XCTestCase {
         #expect(F.nextMeasurement(for: last, now: 1_000, dragging: false) == nil)
     }
 
+    @Test func barLineIsTheOneMostControlsShare() {
+        // Hesperus: a 40pt bar with its buttons centred 20pt down, a small
+        // chevron half a point lower, the traffic lights at 16.
+        let bar = [CGRect(x: 88, y: 7, width: 22, height: 26), CGRect(x: 120, y: 7, width: 91, height: 26),
+                   CGRect(x: 674, y: 14, width: 7, height: 12), CGRect(x: 3288, y: 14, width: 13, height: 13)]
+        #expect(TitleBarSlot.barTop(controls: bar, side: 22) == 9)
+        // A tie goes to the higher line; a web view is no control's line.
+        #expect(TitleBarSlot.barTop(controls: [CGRect(x: 0, y: 4, width: 20, height: 20),
+                                               CGRect(x: 40, y: 8, width: 20, height: 20)], side: 22) == 3)
+        #expect(TitleBarSlot.barTop(controls: [CGRect(x: 0, y: 0, width: 800, height: 600)], side: 22) == nil)
+        #expect(TitleBarSlot.barTop(controls: [], side: 22) == nil)
+        // Hesperus with a toolbar: hits land on the 40pt toolbar, not its buttons.
+        let toolbar = CGRect(x: 0, y: 0, width: 3440, height: 40)
+        #expect(TitleBarSlot.barTop(controls: [], toolbar: toolbar, side: 22) == 9)
+        #expect(TitleBarSlot.barTop(controls: [CGRect(x: 0, y: 4, width: 20, height: 20)], toolbar: toolbar,
+                                    side: 22) == 3, "a control found outranks the toolbar")
+    }
+
+    @Test(arguments: [3440, 400, 120, 60] as [CGFloat])
+    func barIsAskedAboutAFewPointsPastTheTrafficLights(width: CGFloat) {
+        let points = TitleBarSlot.barSamplePoints(width: width, leftClear: 80)
+        #expect(points.count <= TitleBarSlot.barSamples)
+        #expect(points.allSatisfy { $0 > 80 && $0 < width - TitleBarSlot.margin })
+        #expect(points.isEmpty == (width - TitleBarSlot.margin <= 80))
+    }
+
     @Test func besideTopAppliesOnlyToAutomaticPlacement() {
         let entry = TitleBarSlotFinder.Entry(size: CGSize(width: 1200, height: 600), right: 200,
                                              top: 5, besideTop: 16, sure: true, tries: 1, at: 0)

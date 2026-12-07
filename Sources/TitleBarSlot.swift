@@ -243,6 +243,32 @@ nonisolated enum TitleBarSlot {
         }
         return gaps.min { $0.1 < $1.1 }?.0
     }
+
+    /// How many points across the title bar are asked about for the line its
+    /// controls share, on a window whose app has a position of its own.
+    static let barSamples = 8
+
+    /// Where to ask, from the window's left edge: `barSamples` points spread
+    /// evenly between the traffic lights' clearance and the right margin.
+    static func barSamplePoints(width: CGFloat, leftClear: CGFloat) -> [CGFloat] {
+        let end = width - margin
+        guard end > leftClear else { return [] }
+        let spacing = (end - leftClear) / CGFloat(barSamples)
+        return (0..<barSamples).map { leftClear + spacing * (CGFloat($0) + 0.5) }
+    }
+
+    /// The badge's top edge for its middle to line up with the line most of
+    /// `controls` (frames measured from the window's top edge) are centred
+    /// on. An app that draws its own tall bar centres its controls lower than
+    /// the traffic lights. Ties go to the higher line. With no control to go
+    /// by, the middle of `toolbar`: a SwiftUI app's toolbar answers for the
+    /// buttons drawn under it, which are centred in it.
+    static func barTop(controls: some Sequence<CGRect>, toolbar: CGRect? = nil, side: CGFloat) -> CGFloat? {
+        let tops = controls.compactMap { BadgeSpot.top(beside: $0.minY, height: $0.height, side: side) }
+        let counts = Dictionary(tops.map { ($0, 1) }, uniquingKeysWith: +)
+        return counts.max { ($0.value, -$0.key) < ($1.value, -$1.key) }?.key
+            ?? toolbar.flatMap { BadgeSpot.top(beside: $0.minY, height: $0.height, side: side, maxHeight: 64) }
+    }
 }
 
 /// Finds and remembers a clear spot for the badge on each window, asking the
@@ -270,9 +296,12 @@ final class TitleBarSlotFinder {
         let size: CGSize
         let right: CGFloat?
         let top: CGFloat
-        /// The badge's top edge when it sits beside a control: lined up with
-        /// that control rather than the close button, as some apps draw
-        /// their toolbar lower than the traffic lights.
+        /// The badge's top edge when lined up with the app's controls rather
+        /// than the close button, as some apps draw their toolbar lower than
+        /// the traffic lights: the control beside the spot the search found,
+        /// or, for an app with a position of its own, the line most of the
+        /// title bar's controls share. A placed badge uses only the first; a
+        /// dragged one snaps to either.
         let besideTop: CGFloat?
         /// Where the badge may start from the left edge, past the traffic
         /// lights. Found with the close button (`topFound`).
@@ -818,8 +847,8 @@ final class TitleBarSlotFinder {
                 }
             } else {
                 // Only the height to find: done once it is found.
-                entry = Entry(size: frame.size, right: nil, top: top, leftClear: leftClear, sure: topFound && !topMoved,
-                              probed: false,
+                entry = Entry(size: frame.size, right: nil, top: top, besideTop: besideTop, leftClear: leftClear,
+                              sure: topFound && !topMoved, probed: false,
                               topFound: topFound, tries: tries, at: finished)
             }
             if old == nil { makeRoom() }
@@ -903,8 +932,10 @@ final class TitleBarSlotFinder {
             topFound = true
         }
         guard probing else {
-            wplog("titlebar slot wid=\(windowID) pid=\(pid) try=\(attempt) top=\(Int(top)) found=\(topFound) distance set for the app")
-            return (nil, top, nil, leftClear, [], false, topFound, false)
+            let bar = Self.barTop(app: app, frame: frame, windowTop: windowTop, top: top, leftClear: leftClear, side: side,
+                             deadline: deadline)
+            wplog("titlebar slot wid=\(windowID) pid=\(pid) try=\(attempt) top=\(Int(top)) found=\(topFound) bar=\(bar.map { "\(Int($0))" } ?? "none") distance set for the app")
+            return (nil, top, bar, leftClear, [], false, topFound, false)
         }
         var log: [String] = []
         var failed = false
@@ -990,6 +1021,35 @@ final class TitleBarSlotFinder {
         wplog("titlebar slot wid=\(windowID) pid=\(pid) try=\(attempt) width=\(Int(frame.width)) top=\(Int(top)) left=\(Int(leftClear)) start=\(Int(leftStart)) beside=\(besideTop.map { "\(Int($0))" } ?? "none") inset=\(inset.map { "\(Int($0))" } ?? "none") failed=\(failed) known=\(known.sorted()) taken=[\(log.joined(separator: " "))] free=[\(seen.sorted().joined(separator: " "))]")
         let toolbarGap = inset != nil && !failed && seen == [kAXToolbarRole]
         return (inset, top, besideTop, leftClear, found, failed, topFound, toolbarGap)
+    }
+
+    /// The line the controls across a window's title bar share, for a button
+    /// dragged on it to snap to. Found for an app with a position of its own,
+    /// which skips the search that finds the control beside the button, by
+    /// asking about a few points along the line the button sits on.
+    private static func barTop(app: AXUIElement, frame: NSRect, windowTop: CGFloat, top: CGFloat,
+                               leftClear: CGFloat, side: CGFloat, deadline: TimeInterval) -> CGFloat? {
+        let y = windowTop + top + side / 2
+        var childFrames: [AXUIElement: [(element: AXUIElement, frame: CGRect)]] = [:]
+        var classified: [AXUIElement: Classified] = [:]
+        // One box per control: a wide one under several points counts once.
+        var boxes: [AXUIElement: CGRect] = [:]
+        var toolbar: AXUIElement?
+        for x in TitleBarSlot.barSamplePoints(width: frame.width, leftClear: leftClear) {
+            let point = CGPoint(x: frame.minX + x, y: y)
+            var hit: AXUIElement?
+            guard setTimeout(app, before: deadline) else { break }
+            guard AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &hit) == .success,
+                  let hit else { continue }
+            let target = descend(hit, to: point, deadline: deadline, memo: &childFrames)
+            let (probe, role, element) = classify(target, deadline: deadline, memo: &classified)
+            if probe == .free, role == kAXToolbarRole { toolbar = toolbar ?? element }
+            guard probe == .taken, let element, boxes[element] == nil,
+                  let box = Self.frame(of: element, deadline: deadline) else { continue }
+            boxes[element] = box.offsetBy(dx: 0, dy: -windowTop)
+        }
+        let band = boxes.isEmpty ? toolbar.flatMap { Self.frame(of: $0, deadline: deadline) } : nil
+        return TitleBarSlot.barTop(controls: boxes.values, toolbar: band?.offsetBy(dx: 0, dy: -windowTop), side: side)
     }
 
     /// The vertical middle of a window's close button and the right edge of
