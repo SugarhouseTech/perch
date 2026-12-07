@@ -219,6 +219,13 @@ nonisolated enum TitleBarSlot {
         return size.width > 0 && size.width <= 44 && size.height > 0 && size.height <= 44
     }
 
+    /// Of the frames given, the index of the smallest one containing `point`.
+    /// The smallest, as an app may list a backdrop behind the controls on it.
+    static func innermost(containing point: CGPoint, in frames: [CGRect]) -> Int? {
+        frames.indices.filter { frames[$0].contains(point) }
+            .min { frames[$0].width * frames[$0].height < frames[$1].width * frames[$1].height }
+    }
+
     /// How far a control may be from the badge's side and still count as
     /// the one it sits beside.
     static let besideGap: CGFloat = 12
@@ -905,6 +912,8 @@ final class TitleBarSlotFinder {
         // of the same toolbar: what each element turned out to be is kept for
         // the rest of this measurement rather than asked again.
         var classified: [AXUIElement: Classified] = [:]
+        // Children of the containers hits stopped at: see `descend`.
+        var childFrames: [AXUIElement: [(element: AXUIElement, frame: CGRect)]] = [:]
         // The control found under each point, to line the badge up with.
         var controlAt: [Int: AXUIElement] = [:]
         var toolbar: AXUIElement?
@@ -932,7 +941,9 @@ final class TitleBarSlotFinder {
                     failed = true
                     return .unknown
                 }
-                let (probe, role, element) = Self.classify(hit, deadline: deadline, memo: &classified)
+                let target = Self.descend(hit, to: CGPoint(x: CGFloat(x), y: CGFloat(sampleY)), deadline: deadline,
+                                          memo: &childFrames)
+                let (probe, role, element) = Self.classify(target, deadline: deadline, memo: &classified)
                 switch probe {
                 case .free:
                     seen.insert(role)
@@ -1060,6 +1071,46 @@ final class TitleBarSlotFinder {
             }
         }
         return nil
+    }
+
+    /// Roles an app's hit test may stop at while a control lies beneath:
+    /// SwiftUI can answer with a group for a point over one of its buttons.
+    private static let containers: Set<String> = [kAXGroupRole, kAXScrollAreaRole]
+    /// How many levels of containers to look into, and how many children of
+    /// each, so a large container cannot use up the measurement's budget.
+    private static let containerDepth = 3
+    private static let containerChildren = 32
+
+    /// The element under `point`, looking inside a container the hit test
+    /// stopped at for the child whose frame holds the point. Each element's
+    /// children, empty for one that is no container, are kept in `memo` for
+    /// the rest of the measurement, as neighbouring points share them.
+    private static func descend(_ element: AXUIElement, to point: CGPoint, deadline: TimeInterval,
+                                memo: inout [AXUIElement: [(element: AXUIElement, frame: CGRect)]]) -> AXUIElement {
+        var current = element
+        for _ in 0..<containerDepth {
+            let children: [(element: AXUIElement, frame: CGRect)]
+            if let known = memo[current] {
+                children = known
+            } else {
+                var role: AnyObject?, list: AnyObject?
+                if setTimeout(current, before: deadline),
+                   AXUIElementCopyAttributeValue(current, kAXRoleAttribute as CFString, &role) == .success,
+                   let role = role as? String, containers.contains(role), setTimeout(current, before: deadline),
+                   AXUIElementCopyAttributeValue(current, kAXChildrenAttribute as CFString, &list) == .success,
+                   let elements = list as? [AXUIElement] {
+                    children = elements.prefix(containerChildren).compactMap { child in
+                        frame(of: child, deadline: deadline).map { (child, $0) }
+                    }
+                } else {
+                    children = []
+                }
+                memo[current] = children
+            }
+            guard let index = TitleBarSlot.innermost(containing: point, in: children.map(\.frame)) else { break }
+            current = children[index].element
+        }
+        return current
     }
 
     /// What a hit turned out to be: the answer, the role to log, and the

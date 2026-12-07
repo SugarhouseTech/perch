@@ -664,3 +664,30 @@ final class TitleBarRecheckTests: XCTestCase {
         #expect(F.nextMeasurement(for: e, now: 20, dragging: false) == nil)
     }
 }
+
+/// Some apps' hit test stops at a group even over one of its buttons, so the
+/// group's children are searched for the one under the point.
+@Suite struct ChildUnderPointTests {
+    // A navigation row's buttons, in screen points.
+    private let buttons = [
+        CGRect(x: 120, y: 41, width: 90, height: 26),
+        CGRect(x: 216, y: 41, width: 86, height: 26),
+    ]
+
+    @Test func findsTheButtonUnderThePoint() {
+        #expect(TitleBarSlot.innermost(containing: CGPoint(x: 130, y: 55), in: buttons) == 0)
+        #expect(TitleBarSlot.innermost(containing: CGPoint(x: 300, y: 50), in: buttons) == 1)
+    }
+
+    @Test func aPointBetweenButtonsIsOverNone() {
+        #expect(TitleBarSlot.innermost(containing: CGPoint(x: 213, y: 55), in: buttons) == nil)
+        #expect(TitleBarSlot.innermost(containing: CGPoint(x: 130, y: 70), in: buttons) == nil)
+    }
+
+    @Test func overlappingChildrenGiveTheSmallest() {
+        // A backdrop spanning the row, listed before the button on it.
+        let frames = [CGRect(x: 100, y: 36, width: 600, height: 36)] + buttons
+        #expect(TitleBarSlot.innermost(containing: CGPoint(x: 130, y: 55), in: frames) == 1)
+        #expect(TitleBarSlot.innermost(containing: CGPoint(x: 400, y: 55), in: frames) == 0)
+    }
+}
