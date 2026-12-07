@@ -55,16 +55,16 @@ final class TitleBarSlotTests: XCTestCase {
     }
 
     func testFromTheLeftAControlReachingPastWhereItWasHitIsStillClearedByTheGap() {
-        // A control from 80 to 142 in from the left of a 600pt bar: the search
+        // A control from 80 to 118 in from the left of a 600pt bar: the search
         // meets it at a sampled point short of its end, and must not stop
         // just past that point.
         let width: CGFloat = 600
         let inset = TitleBarSlot.inset(side: 22, width: width, prefer: .left, leftClear: 72) { x, _ in
-            (80..<142).contains(width - x) ? .taken : .free
+            (80..<118).contains(width - x) ? .taken : .free
         }
         let fromLeft = inset.map { width - $0 - 22 }
-        XCTAssertGreaterThanOrEqual(fromLeft ?? 0, 142 + TitleBarSlot.leftGap)
-        XCTAssertLessThan(fromLeft ?? .infinity, 142 + TitleBarSlot.leftGap + TitleBarSlot.step)
+        XCTAssertGreaterThanOrEqual(fromLeft ?? 0, 118 + TitleBarSlot.leftGap)
+        XCTAssertLessThan(fromLeft ?? .infinity, 118 + TitleBarSlot.leftGap + TitleBarSlot.step)
     }
 
     func testLeftClearanceFollowsTheZoomButton() {
@@ -449,6 +449,41 @@ final class TitleBarRecheckTests: XCTestCase {
         let inset = TitleBarSlot.inset(side: side, width: 600, prefer: .left, leftClear: 82, leftStart: 420,
                                        probe: bar(width: 600, 418...470))
         #expect(inset == TitleBarSlot.margin)
+    }
+}
+
+/// Coming in from the left, the button may step past a sidebar toggle, but a
+/// row of controls means the left end is toolbar, not title: a gap after the
+/// row sits among controls, or on one Accessibility does not see.
+@Suite struct ToolbarRowOnTheLeftTests {
+    private let side: CGFloat = 22
+    private let width: CGFloat = 1512
+
+    /// A title bar with controls over the given ranges, in points from the left edge.
+    private func bar(_ taken: ClosedRange<CGFloat>...) -> (CGFloat, CGFloat) -> TitleBarSlot.Probe {
+        { x, _ in taken.contains { $0.contains(self.width - x) } ? .taken : .free }
+    }
+
+    private func fromLeft(_ inset: CGFloat?) -> CGFloat? { inset.map { width - $0 - side } }
+
+    @Test func theButtonStepsPastASidebarToggle() {
+        // A sidebar toggle from 88 to 103, just past the lights' clearance.
+        let inset = TitleBarSlot.inset(side: side, width: width, prefer: .left, leftClear: 85, probe: bar(88...103))
+        #expect(fromLeft(inset).map { $0 >= 103 + TitleBarSlot.leftGap && $0 < 103 + TitleBarSlot.leftGap + 4 } == true)
+    }
+
+    @Test func aRowOfControlsSendsTheButtonToTheRightEnd() {
+        // A row of navigation buttons that Accessibility reports as one element, 85 to 250.
+        let inset = TitleBarSlot.inset(side: side, width: width, prefer: .left, leftClear: 85, probe: bar(85...250))
+        #expect(inset == TitleBarSlot.margin)
+    }
+
+    @Test func andWithTheRightEndFullTooTheToolbarIsLeftClear() {
+        // Free between the row and the right end's controls: still no button
+        // straight after the row.
+        let inset = TitleBarSlot.inset(side: side, width: width, prefer: .left, leftClear: 85,
+                                       probe: bar(85...250, 1050...1512))
+        #expect(inset == nil)
     }
 }
 

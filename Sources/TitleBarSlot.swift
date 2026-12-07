@@ -40,6 +40,11 @@ nonisolated enum TitleBarSlot {
     /// How far past a title the search from the left looks for room, even
     /// beyond `endReach` or the middle.
     static let afterTitle: CGFloat = 16
+    /// How far past where it starts the search from the left may step over
+    /// controls: a sidebar toggle, or a pair of small buttons. Further than
+    /// that it is crossing a row of toolbar controls, and a gap after them
+    /// sits among controls, or on one Accessibility does not report.
+    static let leftPass: CGFloat = 48
     /// Never ask more than this many points about one window, across all rows.
     static let maxProbes = 64
 
@@ -66,7 +71,8 @@ nonisolated enum TitleBarSlot {
         /// The last candidate whose left side is at least `fromLeft` in.
         func candidate(fromLeft: CGFloat) -> Int { Int(((width - fromLeft - side - margin) / step).rounded(.down)) }
         let last = candidate(fromLeft: leftClear)
-        let leftFirst = candidate(fromLeft: max(leftStart ?? leftClear, leftClear))
+        let leftBegin = max(leftStart ?? leftClear, leftClear)
+        let leftFirst = candidate(fromLeft: leftBegin)
         let endLimit = min(width / 2, endReach)
         let rightEnd = min(last, Int(((endLimit - side - margin) / step).rounded(.down)))
         // From the left, past a title, a little further than that if need be:
@@ -83,6 +89,7 @@ nonisolated enum TitleBarSlot {
         }
         var memo: [Sample: Probe] = [:]
         var appFailed = false
+        var rowOnLeft = false
         var firstUnsearched = 0
         var lastUnsearched = last
 
@@ -129,6 +136,9 @@ nonisolated enum TitleBarSlot {
                     if fromRight {
                         index = max(index + 1, Int(((point.x - margin) / step).rounded(.down)) + 1)
                         firstUnsearched = index
+                    } else if width - point.x - leftBegin > leftPass {
+                        rowOnLeft = true
+                        return nil
                     } else {
                         // Coming in from the left, the control passed is
                         // usually the traffic lights: leave a gap like theirs
@@ -155,7 +165,9 @@ nonisolated enum TitleBarSlot {
                 return left
             }
             guard !appFailed else { return nil }
-            return scan(from: 0, through: lastUnsearched, fromRight: true, limit: maxProbes)
+            // Past a row of controls on the left, only the right end will do.
+            return scan(from: 0, through: rowOnLeft ? min(lastUnsearched, rightEnd) : lastUnsearched,
+                        fromRight: true, limit: maxProbes)
         }
     }
 
