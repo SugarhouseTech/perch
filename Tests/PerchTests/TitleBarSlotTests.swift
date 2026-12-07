@@ -14,21 +14,22 @@ final class TitleBarSlotTests: XCTestCase {
     }
 
     func testBadgeMovesLeftOfAButtonInTheCorner() {
-        // A 28pt button from 10pt to 38pt in from the edge.
+        // A 28pt button from 10pt to 38pt in from the edge, and the gap after it.
         let inset = TitleBarSlot.inset(side: 22, width: 800, probe: bar(10...38))
-        XCTAssertEqual(inset, 40)
+        XCTAssertEqual(inset, 52)
     }
 
     func testBadgeFitsInAGapBetweenButtons() {
-        // Buttons at 8–30 and 60–90: the gap 30–60 holds a 22pt badge.
-        let inset = TitleBarSlot.inset(side: 22, width: 800, probe: bar(8...30, 60...90))
-        XCTAssertEqual(inset, 32)
+        // Buttons at 8–30 and 70–90: the gap 30–70 holds a 22pt badge and
+        // its space beside the first button.
+        let inset = TitleBarSlot.inset(side: 22, width: 800, probe: bar(8...30, 70...90))
+        XCTAssertEqual(inset, 44)
     }
 
     func testGapTooNarrowIsSkipped() {
         // A 14pt gap between 30 and 44 is too small.
         let inset = TitleBarSlot.inset(side: 22, width: 800, probe: bar(8...30, 44...70))
-        XCTAssertEqual(inset, 72)
+        XCTAssertEqual(inset, 84)
     }
 
     func testAToolbarFullOfButtonsReturnsNoSlot() {
@@ -40,8 +41,8 @@ final class TitleBarSlotTests: XCTestCase {
         // 80pt in from the left of a 920pt window, 840pt from the right.
         let inset = TitleBarSlot.inset(side: 22, width: 920, probe: bar(0...400, 840...920))
         let gap = 840 - (inset! + 22)
-        XCTAssertGreaterThanOrEqual(gap, TitleBarSlot.leftGap)
-        XCTAssertLessThan(gap, TitleBarSlot.leftGap + TitleBarSlot.step)
+        XCTAssertGreaterThanOrEqual(gap, TitleBarSlot.controlGap)
+        XCTAssertLessThan(gap, TitleBarSlot.controlGap + TitleBarSlot.step)
     }
 
     func testPreferringTheLeftStartsBesideTheTrafficLights() {
@@ -63,13 +64,13 @@ final class TitleBarSlotTests: XCTestCase {
             (80..<118).contains(width - x) ? .taken : .free
         }
         let fromLeft = inset.map { width - $0 - 22 }
-        XCTAssertGreaterThanOrEqual(fromLeft ?? 0, 118 + TitleBarSlot.leftGap)
-        XCTAssertLessThan(fromLeft ?? .infinity, 118 + TitleBarSlot.leftGap + TitleBarSlot.step)
+        XCTAssertGreaterThanOrEqual(fromLeft ?? 0, 118 + TitleBarSlot.controlGap)
+        XCTAssertLessThan(fromLeft ?? .infinity, 118 + TitleBarSlot.controlGap + TitleBarSlot.step)
     }
 
     func testLeftClearanceFollowsTheZoomButton() {
         // Setapp's Settings: traffic lights ending 66pt in.
-        XCTAssertEqual(TitleBarSlot.leftClear(zoomRight: 66), 66 + TitleBarSlot.leftGap)
+        XCTAssertEqual(TitleBarSlot.leftClear(zoomRight: 66), 66 + TitleBarSlot.controlGap)
         // Lights ending early still keep the old minimum; odd answers are ignored.
         XCTAssertEqual(TitleBarSlot.leftClear(zoomRight: 50), TitleBarSlot.leftExclusion)
         XCTAssertEqual(TitleBarSlot.leftClear(zoomRight: nil), TitleBarSlot.leftExclusion)
@@ -240,7 +241,7 @@ final class TitleBarRecheckTests: XCTestCase {
         // The scan, given what earlier answers found, skips past all of it.
         let known: Set<Int> = [20, 40, 56, 76]
         let inset = TitleBarSlot.inset(side: 22, width: 1327) { x, _ in known.contains(Int(x)) ? .taken : .free }
-        XCTAssertEqual(inset, 80)
+        XCTAssertEqual(inset, 92)
     }
 
     /// Model check: drive the policy with random sizes, timings and answers,
@@ -400,13 +401,13 @@ final class TitleBarRecheckTests: XCTestCase {
     /// TextEdit's measurements: lights clear at 82, "Untitled" from 82 to 138.
     @Test func aTitleBesideTheLightsIsSteppedPast() {
         let start = TitleBarSlot.leftStart(leftClear: 82, title: CGRect(x: 82, y: 8, width: 56, height: 16))
-        #expect(start == 138 + TitleBarSlot.leftGap)
+        #expect(start == 138 + TitleBarSlot.controlGap)
     }
 
     /// A saved document: its file icon from 81 to 99, then the title text.
     @Test func aTitleAfterTheDocumentsIconIsSteppedPastToo() {
         let start = TitleBarSlot.leftStart(leftClear: 82, title: CGRect(x: 100, y: 8, width: 252, height: 16))
-        #expect(start == 352 + TitleBarSlot.leftGap)
+        #expect(start == 352 + TitleBarSlot.controlGap)
     }
 
     @Test(arguments: [
@@ -435,7 +436,7 @@ final class TitleBarRecheckTests: XCTestCase {
         let inset = TitleBarSlot.inset(side: side, width: 603, prefer: .left, leftClear: 82, leftStart: start,
                                        probe: bar(width: 603, 137...148.5))
         let fromLeft = inset.map { 603 - $0 - side }
-        #expect(fromLeft.map { $0 >= 149 + TitleBarSlot.leftGap } == true)
+        #expect(fromLeft.map { $0 >= 149 + TitleBarSlot.controlGap } == true)
     }
 
     @Test func aTitleReachingPastTheMiddleStillHasTheButtonAfterIt() {
@@ -469,7 +470,7 @@ final class TitleBarRecheckTests: XCTestCase {
     @Test func theButtonStepsPastASidebarToggle() {
         // A sidebar toggle from 88 to 103, just past the lights' clearance.
         let inset = TitleBarSlot.inset(side: side, width: width, prefer: .left, leftClear: 85, probe: bar(88...103))
-        #expect(fromLeft(inset).map { $0 >= 103 + TitleBarSlot.leftGap && $0 < 103 + TitleBarSlot.leftGap + 4 } == true)
+        #expect(fromLeft(inset).map { $0 >= 103 + TitleBarSlot.controlGap && $0 < 103 + TitleBarSlot.controlGap + 4 } == true)
     }
 
     @Test func aRowOfControlsSendsTheButtonToTheRightEnd() {

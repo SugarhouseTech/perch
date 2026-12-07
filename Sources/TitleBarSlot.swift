@@ -29,9 +29,9 @@ nonisolated enum TitleBarSlot {
     static let step: CGFloat = 4
     /// Keep badges clear of the traffic-light buttons at the left edge.
     static let leftExclusion: CGFloat = 72
-    /// Clear space between the badge and a control to its left: about the
-    /// space between the traffic lights themselves.
-    static let leftGap: CGFloat = 12
+    /// Clear space between the badge and a control it was moved past: about
+    /// the space between the traffic lights themselves.
+    static let controlGap: CGFloat = 12
     /// How far in from its first end the automatic search looks.
     static let endReach: CGFloat = 400
     /// How far past the traffic lights' clearance a title beside them may
@@ -95,13 +95,14 @@ nonisolated enum TitleBarSlot {
 
         func scan(from start: Int, through end: Int, fromRight: Bool, limit: Int) -> CGFloat? {
             let row = fromRight ? Array(across.reversed()) : across
-            // Coming in from the left, the button keeps `leftGap` clear of
-            // whatever is to its left, so that strip is looked at too: a
-            // control met at one sampled point may reach past it, and the
-            // jump past that point would otherwise land right against the
-            // control's end. Not over the traffic lights, whose clearance
-            // already includes the gap.
-            let gap = fromRight ? [] : stride(from: side + step, through: side + leftGap, by: step)
+            // The button keeps `controlGap` clear of the controls on the side
+            // it came from, so that strip is looked at too: a control met at
+            // one sampled point may reach past it, and the jump past that
+            // point would otherwise land right against the control's end.
+            // Not over the traffic lights, whose clearance already includes
+            // the gap, nor into the margin at the right edge.
+            let gap = (fromRight ? stride(from: -step, through: -controlGap, by: -step)
+                                 : stride(from: side + step, through: side + controlGap, by: step))
                 .map { Sample(x: $0, y: 0) }
             let footprint = row.map { Sample(x: $0, y: 0) } + corners + gap
             var index = start
@@ -111,6 +112,7 @@ nonisolated enum TitleBarSlot {
                 for offset in footprint {
                     let point = Sample(x: inset + offset.x, y: offset.y)
                     if offset.x > side, point.x > width - leftClear { continue }
+                    if offset.x < 0, point.x < margin { continue }
                     let answer: Probe
                     if let known = memo[point] {
                         answer = known
@@ -134,7 +136,7 @@ nonisolated enum TitleBarSlot {
                     // Every candidate still covering this point also fails.
                     // Always at least one candidate on, so the search ends.
                     if fromRight {
-                        index = max(index + 1, Int(((point.x - margin) / step).rounded(.down)) + 1)
+                        index = max(index + 1, Int(((point.x + controlGap - margin) / step).rounded(.down)) + 1)
                         firstUnsearched = index
                     } else if width - point.x - leftBegin > leftPass {
                         rowOnLeft = true
@@ -143,7 +145,7 @@ nonisolated enum TitleBarSlot {
                         // Coming in from the left, the control passed is
                         // usually the traffic lights: leave a gap like theirs
                         // rather than butting up against the zoom button.
-                        index = min(index - 1, Int(((point.x - leftGap - side - margin) / step).rounded(.down)))
+                        index = min(index - 1, Int(((point.x - controlGap - side - margin) / step).rounded(.down)))
                         lastUnsearched = index
                     }
                     continue candidates
@@ -183,11 +185,11 @@ nonisolated enum TitleBarSlot {
     static func leftStart(leftClear: CGFloat, title: CGRect?) -> CGFloat {
         guard let title, title.width > 0, title.height <= 30,
               title.minX >= leftClear - 8, title.minX <= leftClear + titleIndent else { return leftClear }
-        return title.maxX + leftGap
+        return title.maxX + controlGap
     }
 
     /// The same from a capture's busy columns: the first thing drawn past
-    /// the traffic lights, running until a gap as wide as `leftGap`, wider
+    /// the traffic lights, running until a gap as wide as `controlGap`, wider
     /// than the space between words, is taken for the title.
     static func leftStart(leftClear: CGFloat, busy: [Bool]) -> CGFloat {
         let first = max(0, Int(leftClear - 8))
@@ -195,20 +197,20 @@ nonisolated enum TitleBarSlot {
         var end = start, free = 0
         for x in start..<busy.count {
             if busy[x] { end = x; free = 0 } else { free += 1 }
-            if free >= Int(leftGap) { break }
+            if free >= Int(controlGap) { break }
         }
         return leftStart(leftClear: leftClear,
                          title: CGRect(x: CGFloat(start), y: 0, width: CGFloat(end + 1 - start), height: 1))
     }
 
-    /// How far from the window's left edge a badge must start: `leftGap`
+    /// How far from the window's left edge a badge must start: `controlGap`
     /// past the zoom button, whose right edge is `zoomRight` in from the
     /// left. Toolbar windows space their traffic lights wider than plain
     /// ones. Never nearer than `leftExclusion`, and an edge reported
     /// somewhere odd is ignored.
     static func leftClear(zoomRight: CGFloat?) -> CGFloat {
         guard let zoomRight, zoomRight.isFinite, zoomRight > 20, zoomRight < 140 else { return leftExclusion }
-        return max(leftExclusion, zoomRight + leftGap)
+        return max(leftExclusion, zoomRight + controlGap)
     }
 
     /// Whether an element with no press action is still a button: a small

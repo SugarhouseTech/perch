@@ -132,20 +132,20 @@ private struct DrawnBar {
     @Test func stepsPastATitleBesideTheLights() {
         // A title from 82 to 140, as macOS 27 draws one.
         let e = entry(DrawnBar(blocks: [CGRect(x: 82, y: 10, width: 58, height: 12)]))
-        #expect(fromLeft(e).map { $0 >= 140 + TitleBarSlot.leftGap } == true)
+        #expect(fromLeft(e).map { $0 >= 140 + TitleBarSlot.controlGap } == true)
     }
 
     @Test func followsALongTitleBesideTheLightsPastTheMiddle() {
         // A title from 82 to 330 on a 600pt window: words a space apart.
         let words = stride(from: CGFloat(82), to: 330, by: 50).map { CGRect(x: $0, y: 10, width: 46, height: 12) }
         let left = fromLeft(entry(DrawnBar(blocks: words)))
-        #expect(left.map { $0 >= 328 + TitleBarSlot.leftGap && $0 < 328 + TitleBarSlot.leftGap + 2 * TitleBarSlot.step } == true)
+        #expect(left.map { $0 >= 328 + TitleBarSlot.controlGap && $0 < 328 + TitleBarSlot.controlGap + 2 * TitleBarSlot.step } == true)
     }
 
     @Test func fitsBetweenControls() {
         let bar = DrawnBar(blocks: [CGRect(x: 80, y: 6, width: 24, height: 20), CGRect(x: 160, y: 6, width: 24, height: 20)])
         let left = fromLeft(entry(bar))
-        #expect(left.map { $0 >= 104 + TitleBarSlot.leftGap && $0 + side <= 160 } == true)
+        #expect(left.map { $0 >= 104 + TitleBarSlot.controlGap && $0 + side <= 160 } == true)
     }
 
     @Test func atTheRightAvoidsTheCornerButtons() {

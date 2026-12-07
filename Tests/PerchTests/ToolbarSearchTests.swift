@@ -54,7 +54,7 @@ import Testing
             x == 16 ? .taken : .free
         }
 
-        #expect(inset == 20)
+        #expect(inset == 32)
     }
 
     @Test func upperOrLowerEdgeCollisionRejectsCandidate() {
@@ -62,7 +62,7 @@ import Testing
             x == 30 && y == -11 ? .taken : .free
         }
 
-        #expect(inset == 32)
+        #expect(inset == 44)
     }
 
     @Test func opaqueHitsOnBothSidesStopAfterTwoPerPass() {
