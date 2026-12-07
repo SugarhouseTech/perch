@@ -30,6 +30,10 @@ nonisolated enum BadgeOffsets {
     static let ignoredKey = "ignoredApps"
     /// Apps that temporarily suspend Perch while they are frontmost.
     static let pauseAppsKey = "pauseApps"
+    /// The end of the title bar each app's automatic placement looks at
+    /// first, for apps given their own on the button's menu or in Settings.
+    /// Others follow Settings' choice for every app (`BadgeSide.key`).
+    static let sidesKey = "badgeSides"
 
     /// Where the automatic placement last put the button in each app, so an
     /// app added in Settings starts from there rather than from the corner.
@@ -125,12 +129,68 @@ nonisolated enum BadgeOffsets {
             ?? automatic ?? BadgePosition(anchor: .right, distance: range.lowerBound)
     }
 
-    /// Forget everything about the app: automatic placement, a button on
-    /// every window, and not ignored.
+    static func sides(in defaults: UserDefaults = .standard) -> [String: BadgeSide] {
+        (defaults.dictionary(forKey: sidesKey) ?? [:]).compactMapValues { ($0 as? String).flatMap(BadgeSide.init) }
+    }
+
+    static func setSide(_ side: BadgeSide?, for bundleID: String, in defaults: UserDefaults = .standard) {
+        var own = defaults.dictionary(forKey: sidesKey) ?? [:]
+        guard own[bundleID] as? String != side?.rawValue else { return }
+        own[bundleID] = side?.rawValue
+        defaults.set(own, forKey: sidesKey)
+    }
+
+    /// Place the app's button automatically again, looking at `side` first:
+    /// its position goes, its other settings stay.
+    static func placeAutomatically(at side: BadgeSide, for bundleID: String, in defaults: UserDefaults = .standard) {
+        removePosition(bundleID, in: defaults)
+        setSide(side, for: bundleID, in: defaults)
+    }
+
+    /// Give the app a position, starting from where its button is now.
+    @MainActor static func setStartingPosition(for bundleID: String) {
+        set(starting(for: bundleID, automatic: lastAutomatic[bundleID]), for: bundleID)
+    }
+
+    /// The end of the title bar an app's automatic placement looks at first:
+    /// its own, or failing that the one chosen for every app.
+    static func side(for bundleID: String, sides: [String: BadgeSide], everyApp: BadgeSide) -> BadgeSide {
+        sides[bundleID] ?? everyApp
+    }
+
+    /// How the app's button is placed: a position, set or built in, wins.
+    static func placement(for bundleID: String, offsets: [String: BadgePosition], sides: [String: BadgeSide],
+                          everyApp: BadgeSide) -> ButtonPlacement {
+        offsets[bundleID] != nil ? .custom : .automatic(side(for: bundleID, sides: sides, everyApp: everyApp))
+    }
+
+    /// Place the app's button as chosen on its menu or in Settings.
+    @MainActor static func apply(_ placement: ButtonPlacement, for bundleID: String) {
+        switch placement {
+        case .automatic(let side): placeAutomatically(at: side, for: bundleID)
+        case .custom: setStartingPosition(for: bundleID)
+        }
+    }
+
+    /// Every app with a setting of its own, each listed in Settings so it can
+    /// be undone there. Whatever `remove` forgets, this lists.
+    static func configuredApps(in defaults: UserDefaults = .standard) -> Set<String> {
+        Set(all(in: defaults).keys).union(pauseApps(in: defaults)).union(ignored(in: defaults))
+            .union(sides(in: defaults).keys)
+    }
+
+    /// Forget everything about the app: automatic placement at the side
+    /// chosen for every app, a button on every window, and not ignored.
     static func remove(_ bundleID: String, in defaults: UserDefaults = .standard) {
         setOnlyWhenPinned(false, for: bundleID, in: defaults)
         setIgnored(false, for: bundleID, in: defaults)
         setPauseApp(false, for: bundleID, in: defaults)
+        setSide(nil, for: bundleID, in: defaults)
+        removePosition(bundleID, in: defaults)
+    }
+
+    /// Forget the app's position, built-in or its own.
+    private static func removePosition(_ bundleID: String, in defaults: UserDefaults) {
         var own = defaults.dictionary(forKey: key) ?? [:]
         if own.removeValue(forKey: bundleID) != nil { defaults.set(own, forKey: key) }
         if builtIn[bundleID] != nil {
@@ -142,6 +202,13 @@ nonisolated enum BadgeOffsets {
         }
     }
 
+}
+
+/// How an app's perch button is placed: by the automatic search, looking at
+/// one end of the title bar first, or at a position of the app's own.
+nonisolated enum ButtonPlacement: Hashable, Sendable {
+    case automatic(BadgeSide)
+    case custom
 }
 
 /// What a perch button's place along the title bar is measured from.

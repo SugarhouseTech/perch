@@ -452,6 +452,21 @@ final class TitleBarSlotFinder {
     var side: BadgeSide = .default {
         didSet { if side != oldValue { cache.removeAll(); comparing.removeAll() } }
     }
+    /// Apps given an end of their own, by bundle identifier: see `BadgeOffsets.sides`.
+    /// Changing one forgets only that app's answers.
+    var sides: [String: BadgeSide] = [:] {
+        didSet {
+            guard sides != oldValue else { return }
+            let changed = Set(sides.keys).union(oldValue.keys).filter { sides[$0] != oldValue[$0] }
+            cache = cache.filter { !changed.contains(bundleID(of: $0.key.pid)) }
+            comparing = comparing.filter { !changed.contains(bundleID(of: $0.key.pid)) }
+        }
+    }
+
+    /// The end of the title bar to look at first in an app's windows.
+    private func preferredSide(for pid: pid_t) -> BadgeSide {
+        BadgeOffsets.side(for: bundleID(of: pid), sides: sides, everyApp: side)
+    }
     private var bundleIDs: [pid_t: String] = [:]
 
     /// An app's bundle identifier, or "" if it has none.
@@ -639,7 +654,7 @@ final class TitleBarSlotFinder {
     /// changed meanwhile.
     private func look(_ key: WindowKey, size: CGSize, badge: CGFloat, probing: Bool,
                       then apply: @escaping (Looked?) -> Void) {
-        let prefer = side, once = Once()
+        let prefer = preferredSide(for: key.pid), once = Once()
         let finish = { (found: Looked?) in
             guard !once.done else { return }
             once.done = true
@@ -670,11 +685,11 @@ final class TitleBarSlotFinder {
     private func placeByLooking(_ key: WindowKey, size: CGSize, title: String?, badge: CGFloat, probing: Bool) {
         guard !looking.contains(key) else { return }
         looking.insert(key)
-        let prefer = side
+        let prefer = preferredSide(for: key.pid)
         look(key, size: size, badge: badge, probing: probing) { [weak self] found in
             guard let self else { return }
             self.looking.remove(key)
-            guard self.side == prefer else { return }
+            guard self.preferredSide(for: key.pid) == prefer else { return }
             var entry = found?.entry ?? Self.unmeasuredEntry(size: size, end: prefer, badge: badge, probing: probing,
                                                       at: ProcessInfo.processInfo.systemUptime)
             entry.named(title, at: entry.measuredAt)
@@ -751,9 +766,9 @@ final class TitleBarSlotFinder {
             // Kept for windows still remembered, as many as those are.
             if comparing.count >= Self.capacity { comparing = comparing.filter { cache[$0.key] != nil } }
             comparing[key] = Comparing(size: entry.size, title: entry.title, axFirst: Self.fromLeft(entry, badge: badge))
-            let prefer = side
+            let prefer = preferredSide(for: key.pid)
             look(key, size: entry.size, badge: badge, probing: true) { [weak self, entry] found in
-                guard let self, self.side == prefer, var record = self.comparing[key], record.matches(entry) else { return }
+                guard let self, self.preferredSide(for: key.pid) == prefer, var record = self.comparing[key], record.matches(entry) else { return }
                 record.looked = found?.entry
                 // Only the columns are kept, not the capture.
                 record.busy = found.map { $0.pixels.busyColumns(top: $0.entry.top, side: badge) } ?? []
@@ -910,6 +925,7 @@ final class TitleBarSlotFinder {
             return (nil, BadgeSpot.fallbackTop, nil, TitleBarSlot.leftExclusion, [], true, false, false)
         }
         let app = AXUIElementCreateApplication(pid)
+        let prefer = preferredSide(for: pid)
         // Accessibility positions are top-left based, from the primary screen.
         let windowTop = primary.frame.height - frame.maxY
 
@@ -921,7 +937,7 @@ final class TitleBarSlotFinder {
         var topFound = lastButtons != nil
         var title: CGRect?
         let deadline = ProcessInfo.processInfo.systemUptime + Self.budget
-        if let found = Self.windowButtons(windowID: windowID, app: app, title: probing && self.side == .left,
+        if let found = Self.windowButtons(windowID: windowID, app: app, title: probing && prefer == .left,
                                           deadline: deadline) {
             title = found.title?.offsetBy(dx: -frame.minX, dy: -windowTop)
             top = BadgeSpot.top(centredOn: found.closeMidY - windowTop, side: side)
@@ -952,7 +968,7 @@ final class TitleBarSlotFinder {
         var toolbar: AXUIElement?
 
         let leftStart = TitleBarSlot.leftStart(leftClear: leftClear, title: title)
-        let inset = TitleBarSlot.inset(side: side, width: frame.width, prefer: self.side, leftClear: leftClear,
+        let inset = TitleBarSlot.inset(side: side, width: frame.width, prefer: prefer, leftClear: leftClear,
                                        leftStart: leftStart) { fromRight, verticalDelta in
             // Previous answers are deliberately conservative across rows: a
             // point once identified as occupied stays occupied for this size.
@@ -1290,6 +1306,14 @@ nonisolated enum BadgeSide: String, CaseIterable, Sendable {
         switch self {
         case .right: "At the right"
         case .left: "At the left"
+        }
+    }
+
+    /// The button's menu item that places it automatically from this end.
+    var menuTitle: String {
+        switch self {
+        case .right: "Place Automatically at the Right"
+        case .left: "Place Automatically at the Left"
         }
     }
 }

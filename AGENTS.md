@@ -62,6 +62,7 @@ answer.
 | `StreamLifecycle`: when a pin's stream runs, retries | `WindowOverlay` |
 | `PinPolicy`: unpinning closed windows, layering on app switch | `PinnedWindowTracker` |
 | `BadgeSchedule`, `BadgeOffsets`, `TitleBarSlotFinder.merge`: pin button timing and placement | `PinBadges`, `TitleBarSlot` |
+| `BadgeOffsets.placement`: automatic from which end, or a set position, per app | the button's menu (`PinBadges`), `BadgeOffsetSettings` |
 | `EventMapping`, `ScrollMath`: events and scrolling sent to a pinned window | `EventForwarder`, `AXScroller` |
 | `LicensePolicy`: the trial, and reading Polar's answer to a key | `Licensing` |
 | `AutomaticInstall`: when a staged update can restart Perch | `Updater` |

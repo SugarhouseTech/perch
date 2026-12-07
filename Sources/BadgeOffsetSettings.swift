@@ -14,6 +14,10 @@ struct BadgeOffsetSettings: View {
     @State private var onlyWhenPinned = BadgeOffsets.onlyWhenPinned()
     @State private var ignored = BadgeOffsets.ignored()
     @State private var pauseApps = BadgeOffsets.pauseApps()
+    @State private var sides = BadgeOffsets.sides()
+    /// Every app with a setting of its own: each gets a row.
+    @State private var listed = BadgeOffsets.configuredApps()
+    @AppStorage(BadgeSide.key) private var everyAppSide: BadgeSide = .default
 
     var body: some View {
         Group {
@@ -25,7 +29,7 @@ struct BadgeOffsetSettings: View {
                 }
             }
             // A group of its own for each app, as the pane is all apps.
-            ForEach(Self.byName(Set(offsets.keys).union(pauseApps)), id: \.self) { id in
+            ForEach(Self.byName(listed), id: \.self) { id in
                 Section { row(id) }
             }
         }
@@ -55,6 +59,9 @@ struct BadgeOffsetSettings: View {
         let anchor = Binding<BadgeAnchor>(
             get: { position.anchor },
             set: { value in change { $0 = BadgePosition(anchor: value, distance: $0.distance, top: $0.top) } })
+        let placement = Binding<ButtonPlacement>(
+            get: { BadgeOffsets.placement(for: id, offsets: offsets, sides: sides, everyApp: everyAppSide) },
+            set: { BadgeOffsets.apply($0, for: id); reload() })
         let top = Binding<Double>(
             get: { position.top ?? BadgeOffsets.topRange.lowerBound },
             set: { value in change { $0 = BadgePosition(anchor: $0.anchor, distance: $0.distance, top: value) } })
@@ -96,26 +103,41 @@ struct BadgeOffsetSettings: View {
                     // numbers line up whatever their labels' lengths.
                     Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 8) {
                         GridRow {
-                            Text("Button position")
-                            Self.number(distance, fraction: position.anchor == .across,
-                                        label: "\(app.name) button position")
-                            Picker("", selection: anchor) {
-                                Text("pt from the left").tag(BadgeAnchor.left)
-                                Text("pt from the right").tag(BadgeAnchor.right)
-                                Text("% across").tag(BadgeAnchor.across)
+                            Text("Put the button")
+                            Picker("", selection: placement) {
+                                ForEach([BadgeSide.left, .right], id: \.self) { side in
+                                    Text("Automatically, \(side.title.lowercased())").tag(ButtonPlacement.automatic(side))
+                                }
+                                Text("At a set position").tag(ButtonPlacement.custom)
                             }
                             .labelsHidden()
                             .fixedSize()
-                            .accessibilityLabel("\(app.name) button position measured in")
+                            .gridCellColumns(2)
+                            .accessibilityLabel("Put the \(app.name) button")
                         }
-                        if position.top != nil {
+                        if offsets[id] != nil {
                             GridRow {
-                                Text("Button height")
-                                Self.number(top, fraction: false, label: "\(app.name) button height from the top")
-                                HStack(spacing: 6) {
-                                    Text("pt from the top")
-                                    Button("Automatic") { change { $0.top = nil } }
-                                        .help("Line the button up with the window's own buttons")
+                                Text("Button position")
+                                Self.number(distance, fraction: position.anchor == .across,
+                                            label: "\(app.name) button position")
+                                Picker("", selection: anchor) {
+                                    Text("pt from the left").tag(BadgeAnchor.left)
+                                    Text("pt from the right").tag(BadgeAnchor.right)
+                                    Text("% across").tag(BadgeAnchor.across)
+                                }
+                                .labelsHidden()
+                                .fixedSize()
+                                .accessibilityLabel("\(app.name) button position measured in")
+                            }
+                            if position.top != nil {
+                                GridRow {
+                                    Text("Button height")
+                                    Self.number(top, fraction: false, label: "\(app.name) button height from the top")
+                                    HStack(spacing: 6) {
+                                        Text("pt from the top")
+                                        Button("Automatic") { change { $0.top = nil } }
+                                            .help("Line the button up with the window's own buttons")
+                                    }
                                 }
                             }
                         }
@@ -152,6 +174,8 @@ struct BadgeOffsetSettings: View {
         onlyWhenPinned = BadgeOffsets.onlyWhenPinned()
         ignored = BadgeOffsets.ignored()
         pauseApps = BadgeOffsets.pauseApps()
+        sides = BadgeOffsets.sides()
+        listed = BadgeOffsets.configuredApps()
     }
 
     private var addMenu: some View {
@@ -159,7 +183,7 @@ struct BadgeOffsetSettings: View {
             let candidates = NSWorkspace.shared.runningApplications.filter {
                 $0.activationPolicy == .regular
                     && $0.processIdentifier != ProcessInfo.processInfo.processIdentifier
-                    && $0.bundleIdentifier.map { offsets[$0] == nil && !pauseApps.contains($0) } == true
+                    && $0.bundleIdentifier.map { !listed.contains($0) } == true
             }
             .sorted { ($0.localizedName ?? "").localizedStandardCompare($1.localizedName ?? "") == .orderedAscending }
             if candidates.isEmpty {
@@ -168,10 +192,8 @@ struct BadgeOffsetSettings: View {
             ForEach(candidates, id: \.processIdentifier) { running in
                 Button {
                     guard let id = running.bundleIdentifier else { return }
-                    if offsets[id] == nil {
-                        BadgeOffsets.set(BadgeOffsets.starting(for: id, automatic: BadgeOffsets.lastAutomatic[id]), for: id)
-                    }
-                    offsets = BadgeOffsets.all()
+                    if offsets[id] == nil { BadgeOffsets.setStartingPosition(for: id) }
+                    reload()
                 } label: {
                     Label {
                         Text(running.localizedName ?? running.bundleIdentifier ?? "")

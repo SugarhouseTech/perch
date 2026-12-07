@@ -133,6 +133,50 @@ private func across(_ percent: Double, top: Double? = nil) -> BadgePosition {
             #expect(BadgeOffsets.onlyWhenPinned(in: defaults).isEmpty)
         }
     }
+
+    @Test func placingAutomaticallyForgetsOnlyThePosition() {
+        withDefaults { defaults in
+            BadgeOffsets.set(right(50), for: "a", in: defaults)
+            BadgeOffsets.setIgnored(true, for: "a", in: defaults)
+            BadgeOffsets.placeAutomatically(at: .right, for: "a", in: defaults)
+            #expect(BadgeOffsets.all(in: defaults)["a"] == nil)
+            #expect(BadgeOffsets.sides(in: defaults) == ["a": .right])
+            #expect(BadgeOffsets.ignored(in: defaults) == ["a"], "the app's other settings stay")
+            // A built-in position goes too, and stays gone.
+            BadgeOffsets.placeAutomatically(at: .left, for: "md.obsidian", in: defaults)
+            #expect(BadgeOffsets.all(in: defaults)["md.obsidian"] == nil)
+            #expect(BadgeOffsets.sides(in: defaults) == ["a": .right, "md.obsidian": .left])
+            // Removing the app forgets its side as well.
+            BadgeOffsets.remove("a", in: defaults)
+            #expect(BadgeOffsets.sides(in: defaults) == ["md.obsidian": .left])
+        }
+    }
+
+    @Test func everyAppWithASettingIsListedUntilRemoved() {
+        withDefaults { defaults in
+            let before = BadgeOffsets.configuredApps(in: defaults)
+            BadgeOffsets.setIgnored(true, for: "a", in: defaults)
+            BadgeOffsets.setPauseApp(true, for: "b", in: defaults)
+            BadgeOffsets.setSide(.right, for: "c", in: defaults)
+            BadgeOffsets.set(right(50), for: "d", in: defaults)
+            #expect(BadgeOffsets.configuredApps(in: defaults) == before.union(["a", "b", "c", "d"]))
+            for id in ["a", "b", "c", "d"] { BadgeOffsets.remove(id, in: defaults) }
+            #expect(BadgeOffsets.configuredApps(in: defaults) == before)
+        }
+    }
+
+    @Test(arguments: [
+        // A position wins; otherwise the app's own side, then every app's.
+        (true, BadgeSide?.none, ButtonPlacement.custom),
+        (true, .right, .custom),
+        (false, .right, .automatic(.right)),
+        (false, nil, .automatic(.left)),
+    ])
+    func placementComesFromPositionThenSide(positioned: Bool, own: BadgeSide?, expected: ButtonPlacement) {
+        let offsets = positioned ? ["a": right(50)] : [:]
+        let sides = own.map { ["a": $0] } ?? [:]
+        #expect(BadgeOffsets.placement(for: "a", offsets: offsets, sides: sides, everyApp: .left) == expected)
+    }
 }
 
 @Suite struct BadgePositionTests {

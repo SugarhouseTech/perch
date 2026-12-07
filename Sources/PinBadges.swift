@@ -183,6 +183,7 @@ final class PinBadgeController {
     private func readSettings() {
         slots.offsets = BadgeOffsets.all()
         slots.side = BadgeSide.stored(in: .standard)
+        slots.sides = BadgeOffsets.sides()
         slots.pixelCheck = Edition.current.usesAccessibility ? PixelCheck.stored(in: .standard) : .off
         onlyWhenPinned = BadgeOffsets.onlyWhenPinned()
         ignoredApps = BadgeOffsets.ignored()
@@ -377,6 +378,10 @@ final class PinBadgeController {
                 self?.toggle(ForeignWindow(windowID: pw.windowID, ownerPID: pw.ownerPID,
                                            ownerName: pw.ownerName, windowTitle: pw.windowTitle))
             }
+            let (pid, name) = (pw.ownerPID, pw.ownerName)
+            badge.contextMenu = { [weak self, weak badge] in
+                self?.buttonMenu(pid: pid, appName: name, perched: true) { badge?.onClick?() }
+            }
             // While the floating pin is showing it is what you see, and it may be
             // cropped or moved away from the real window, so the badge goes on it.
             if let overlay = tracker.overlay(for: pw.windowID), overlay.isPinVisible, overlay.isVisible {
@@ -424,6 +429,10 @@ final class PinBadgeController {
             let full = WindowDetector.getFrontmostForeignWindow()
             self?.toggle(full?.windowID == fw.windowID ? full! : fw)
         }
+        let (pid, name) = (fw.ownerPID, fw.ownerName)
+        focusedBadge.contextMenu = { [weak self] in
+            self?.buttonMenu(pid: pid, appName: name, perched: false) { self?.focusedBadge.onClick?() }
+        }
         guard let spot = slots.spot(pid: fw.ownerPID, windowID: fw.windowID, frame: frame, title: title,
                                     side: BadgePanel.side) else {
             focusedBadge.orderOut(nil)
@@ -437,6 +446,40 @@ final class PinBadgeController {
         // nothing that should be in front of the button.
         focusedBadge.drag = dragTarget(pid: fw.ownerPID, windowID: fw.windowID, frame: frame)
         focusedBadge.show(on: frame, at: spot, level: Self.focusedLevel, above: Int(fw.windowID))
+    }
+
+    /// What right-clicking a button offers: perching or unperching its window,
+    /// how the button is placed in the window's app, and leaving the app
+    /// alone. Each choice is saved like one made in Settings, which every
+    /// button then picks up from the defaults change.
+    private func buttonMenu(pid: pid_t, appName: String, perched: Bool, toggle: @escaping () -> Void) -> NSMenu? {
+        let id = slots.bundleID(of: pid)
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.addItem(MenuAction.item(perched ? "Unperch This Window" : "Perch This Window", toggle))
+        guard !id.isEmpty else { return menu }
+        menu.addItem(.separator())
+        let placement = BadgeOffsets.placement(for: id, offsets: slots.offsets, sides: slots.sides, everyApp: slots.side)
+        for side in [BadgeSide.left, .right] {
+            let item = MenuAction.item(side.menuTitle) { BadgeOffsets.apply(.automatic(side), for: id) }
+            item.state = placement == .automatic(side) ? .on : .off
+            menu.addItem(item)
+        }
+        if placement == .custom {
+            // Shown so the menu says where the button is: a position is set by
+            // dragging the button, so this is not a choice.
+            let item = NSMenuItem(title: "Custom Position", action: nil, keyEquivalent: "")
+            item.state = .on
+            item.isEnabled = false
+            menu.addItem(item)
+        }
+        // Not for a perched window: an ignored app's windows show no button,
+        // so its unperch button would vanish too.
+        if !perched {
+            menu.addItem(.separator())
+            menu.addItem(MenuAction.item("Ignore \(appName)") { BadgeOffsets.setIgnored(true, for: id) })
+        }
+        return menu
     }
 
     /// Where a badge on a window may be dragged, and what dropping it there
@@ -543,6 +586,9 @@ private final class BadgePanel: NSPanel {
 
     static let side: CGFloat = 22
     var onClick: (() -> Void)?
+    /// The menu a right-click shows, made when it is asked for, so it says
+    /// how things stand then.
+    var contextMenu: (() -> NSMenu?)?
 
     /// A window a badge can be dragged along the title bar of.
     struct DragTarget {
@@ -702,7 +748,21 @@ private final class BadgeView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) {
         hideLabel()
+        if event.modifierFlags.contains(.control) { showMenu(for: event); return }
         panel.track(from: event)
+    }
+    override func rightMouseDown(with event: NSEvent) { showMenu(for: event) }
+    override func accessibilityPerformShowMenu() -> Bool { showMenu(for: nil) }
+    /// Show the button's menu at a click, or for VoiceOver, below the button.
+    @discardableResult private func showMenu(for event: NSEvent?) -> Bool {
+        hideLabel()
+        guard let menu = panel.contextMenu?() else { return false }
+        if let event {
+            NSMenu.popUpContextMenu(menu, with: event, for: self)
+        } else {
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.minY), in: self)
+        }
+        return true
     }
     override func mouseEntered(with event: NSEvent) {
         // Already hovering: a spurious leave was ignored, so the label is up
@@ -824,5 +884,22 @@ private final class HoverLabel {
         guard self.owner === owner else { return }
         self.owner = nil
         panel.orderOut(nil)
+    }
+}
+
+/// What a menu item made on the spot runs: its target, kept alive by the item.
+private final class MenuAction: NSObject {
+    private let run: () -> Void
+
+    init(_ run: @escaping () -> Void) { self.run = run }
+
+    @objc func invoke(_ sender: Any?) { run() }
+
+    static func item(_ title: String, _ run: @escaping () -> Void) -> NSMenuItem {
+        let action = MenuAction(run)
+        let item = NSMenuItem(title: title, action: #selector(invoke(_:)), keyEquivalent: "")
+        item.target = action
+        item.representedObject = action
+        return item
     }
 }
