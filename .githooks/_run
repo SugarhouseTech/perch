@@ -1,0 +1,15 @@
+#!/bin/sh
+# Every git hook in this repo is a link to this file. It runs the repo's agentkit checks
+# (rules in .agents/kit.toml), then the user's global hook of the same name, which a local
+# core.hooksPath would otherwise skip. Install once per checkout: `agentkit install`.
+hook=$(basename "$0")
+kit="$HOME/.local/bin/agentkit"
+if [ -x "$kit" ]; then
+  "$kit" hook "$hook" "$@" || exit $?
+else
+  echo "agentkit is not installed (chezmoi: ~/.local/bin/agentkit): repo checks skipped" >&2
+fi
+global=$(git config --global core.hooksPath 2>/dev/null)
+case "$global" in "~"*) global="$HOME${global#\~}" ;; esac
+if [ -n "$global" ] && [ -x "$global/$hook" ]; then exec "$global/$hook" "$@"; fi
+exit 0

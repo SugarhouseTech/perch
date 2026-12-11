@@ -1,0 +1,40 @@
+# Perch's deterministic agent rules, enforced by `agentkit`.
+# Shared rules (priority, kill-by-name, backup copies, force push, shared-checkout git, sudo
+# passwords, pull requests, branch switches in the primary checkout) apply without listing them.
+# Each rule names the replacement. This repo is public: keep personal names and paths out of it.
+
+[guard]
+rules = [
+  { match = '^tccutil\s+reset\b', reason = "That wipes the Accessibility and Screen Recording grants the installed app holds, and the maintainer has to grant them again by hand. Ask first." },
+  { match = '^defaults\s+delete\s+tech\.sugarhouse\.Perch(\.sandboxed)?\s*$', reason = "That deletes every Perch setting, including per-app positions. Delete the one key you added instead." },
+  { match = '^codesign\b.*\s(--sign|-s)\s+-(\s|$)', reason = "An ad hoc signature changes on every build, so macOS drops the permission grants and the app asks again in a loop. The Makefile signs with the identity in local.mk: use `make app` / `make install`." },
+  { match = '^git\s+filter-(repo|branch)\b', reason = "Rewriting history of a public repo needs the maintainer's decision. Ask first." },
+  { match = '^rm\s+-\w*[rR]\w*\s+(.*\s)?/Applications/Perch', reason = "`make install` and `make mas-install` replace the installed app themselves; removing it by hand loses its permission entries." },
+]
+
+[pre_commit]
+forbid_text = [
+  { match = '(?i)^\s*claude-session:|/Users/\w', allow = [".agents/kit.toml"], reason = "Public repo: no agent session links or personal home paths." },
+  { match = '^\s*import XCTest\b', paths = ["Tests/*"], reason = "New tests use Swift Testing (`import Testing`, `@Suite`, `@Test`)." },
+  { match = 'UserDefaults\.standard\b', paths = ["Tests/*"], reason = "Tests never touch the real defaults: use a named suite and remove it." },
+  { match = '\.addObserver\(\s*forName:|Timer\.scheduledTimer\(withTimeInterval:', paths = ["Sources/*"], allow = ["Sources/MainThread.swift"], reason = "Use `observeOnMain` and `Timer.onMain` (Sources/MainThread.swift), not the closure APIs." },
+  { match = '^(?!.*//).*(nonisolated\(unsafe\)|@unchecked Sendable)', paths = ["*.swift"], reason = "`nonisolated(unsafe)` and `@unchecked Sendable` need a comment saying what makes them safe.", warn = true },
+  { match = '^(?!\s*//)(?!.*\bwplog\().*"[^"]*…[^"]*"', paths = ["Sources/*.swift"], reason = "An ellipsis belongs only on an item that asks for more input before it acts.", warn = true },
+]
+run = [
+  # Private names live in an untracked list (one regex per line) so this public repo never names them.
+  { when = '.', command = 'f="$(git rev-parse --git-common-dir)/info/private-words"; [ ! -s "$f" ] || ! git diff --cached -U0 --no-color | grep "^+[^+]" | grep -inEf "$f"' },
+]
+
+[commit_msg]
+max_subject = 100
+forbid = [
+  { match = '(?i)^claude-session:', reason = "Public repo: no Claude-Session trailer." },
+  { match = '(?i)^co-authored-by:.*(claude|codex|anthropic|openai)', reason = "Public repo: no agent co-author trailer." },
+  { match = '/Users/\w', reason = "Public repo: no personal home paths." },
+]
+
+[guidance.budget]
+root = 8192
+nested = 6144
+total = 24576

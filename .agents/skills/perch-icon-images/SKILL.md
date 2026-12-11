@@ -1,5 +1,5 @@
 ---
-name: icon-images
+name: perch-icon-images
 description: Generate, compare or regenerate Perch's icon artwork (the menu bar robin, the title bar buttons, the app icon) with image models through OpenRouter, then trace or install the result. Use when asked to explore, refine, redo or vary Perch's icons or other branding images.
 ---
 

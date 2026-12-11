@@ -26,9 +26,18 @@ DerivedData/
 # Temp
 *.swp
 *.swo
-# Local agent state, except the project's shared skills.
+# Agent configuration is shared. Installed skills and machine-local state stay local.
 .claude/*
+!.claude/settings.json
+!.claude/agents/
 !.claude/skills/
+.claude/skills/*
+!.claude/skills/perch-*
+/.codex/*
+!/.codex/hooks.json
+# Tool-installed skills stay local; the repo's own skills are named perch-*.
+/.agents/skills/*
+!/.agents/skills/perch-*/
 local.mk
 
 # JetBrains IDE settings
