@@ -22,6 +22,9 @@ a user reads (menus, Settings, the setup window, the README). The code keeps
 - Try real behaviour in the installed app, which is the one holding the
   Accessibility and Screen Recording grants. An ad hoc rebuild loses them;
   a Developer ID set in `local.mk` keeps them (see [Building](docs/guide.md#building)).
+  `local.mk` is gitignored: in a worktree, symlink the main checkout's copy before
+  building. The store variant refuses to build locally without it. The
+  `perch-try-build` skill installs, relaunches and proves the running copy is new.
 - `PERCH_DIRECT=1` enables Sparkle, the trial and licensing for the download
   sold at sugarhouse.tech. The release scripts live outside this repo. They
   embed Sparkle and configure the update feed before signing, notarising and
@@ -33,7 +36,8 @@ a user reads (menus, Settings, the setup window, the README). The code keeps
   `Edition.current` rather than a compile flag, unless the code it needs is
   compiled out. `make test-all` tests all three. Run it for a change that
   touches Accessibility, the hotkey, event forwarding, licensing, updates or
-  anything a build shows differently.
+  anything a build shows differently. `make release-check` (`test-all` plus
+  `make mas-check`) runs before every release.
 - The debug log is turned on with
   `defaults write tech.sugarhouse.Perch debugLogging -bool true` and written to
   `~/Library/Logs/Perch/perch.log`.
@@ -67,6 +71,10 @@ answer.
 | `LicensePolicy`: the trial, and reading Polar's answer to a key | `Licensing` |
 | `AutomaticInstall`: when a staged update can restart Perch | `Updater` |
 
+Automatic placement starts from the left, beside the traffic lights
+(`BadgeSide.default`): that space is nearly always clear and the last part of
+a toolbar to be squeezed. Keep that default.
+
 `Sources/JorvikKit` is shared code from the original app (permissions, launch
 at login, the menu bar icon).
 
@@ -80,36 +88,51 @@ at login, the menu bar icon).
 - UI and system integration get a handful of manual checks, not the bulk of
   the suite.
 
-## Threads
-
-The package builds in Swift 6 language mode, with the features Swift 7 turns
-on (see `Package.swift`), so the compiler checks which thread owns what.
-
-- The app target runs on the main actor by default. The pure logic above is
-  marked `nonisolated`, which is what lets tests and other queues call it.
-  A new decision type gets `nonisolated` too.
-- `HotkeyTap` protects its state with a lock. `AXScroller` uses a serial
-  queue because Accessibility calls block. `WindowOverlay` receives
-  ScreenCaptureKit frames on its sample queue, and diagnostic files are
-  written on a separate serial queue. Keep main actor state on the main actor.
-- Observe notifications and run timers with `observeOnMain` and `Timer.onMain`
-  (`Sources/MainThread.swift`), not the closure APIs.
-- A main actor class's deinit can run on any thread, so cleanup goes in an
-  explicit teardown (`WindowOverlay.hideOverlay()`), not in deinit.
-- `nonisolated(unsafe)` and `@unchecked Sendable` each need a comment saying
-  what makes them safe.
+Thread ownership rules for the app code are in `Sources/AGENTS.md`.
 
 ## Quiet by default
 
 Perch runs all day. Nothing may poll while nothing is happening, and every
 retry, recheck or restart needs a limit. When adding one, add a test that
-bounds how often it can fire.
+bounds how often it can fire. That covers other apps too: repeated
+Accessibility queries wake Chromium and Electron apps' lazy trees. After a
+change to anything that reacts to moves, resizes, focus or capture, measure
+it with the `perch-storm-test` skill.
+
+## Words users read
+
+- Title each setting, button and menu item so it says what the user gets.
+  Add help text only for what a title cannot say (why a permission is needed,
+  how to undo something); prefer renaming to explaining. Keep UI text selectable.
+- An ellipsis only on an item that asks for more input before it acts
+  ("Enter Key…"), not on one that acts at once or opens a web page. System
+  conventions such as "Settings…" stay.
 
 ## Icons
 
 The robin icons and how to change or regenerate them are in
-`docs/branding/README.md`; the `icon-images` skill covers a round of image
+`docs/branding/README.md`; the `perch-icon-images` skill covers a round of image
 generation.
+
+## Public repository
+
+This repository is public. Commits, code comments, docs and tests carry no
+agent session links or co-author trailers, no personal home paths or machine
+names, and no names of private tools; describe an app seen in testing by what
+it does. Release scripts and keys live in a private repository; do not name it.
+
+## Agent mechanics
+
+- `.agents/agents/` holds standing roles (a read-only reviewer) and
+  `.agents/skills/` repeatable procedures, named `perch-*`. `agentkit sync`
+  links both into `.claude/`; Codex reads `.agents/skills/` directly.
+- `agentkit` (a local tool; the hooks skip it when absent) enforces
+  `.agents/kit.toml`: a guard refuses commands that cost
+  permission grants, settings or history, and the git hooks in `.githooks/`
+  (installed by `agentkit install`) check added lines against this file's
+  rules. A deliberate exception carries `# guard-ok: <reason>`. Fix a refused
+  commit's cause; never `--no-verify`.
+- A rule agents keep forgetting belongs in `kit.toml`, not more prose here.
 
 ## Style
 

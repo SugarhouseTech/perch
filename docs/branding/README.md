@@ -81,7 +81,7 @@ scripts/generate-images.py --list    # the image models available now
 It uses only the Python standard library and prints each model's cost. A
 generated image is a starting point: a glyph is traced by hand into
 `MenuBarGlyph.Shape`, and app icon art goes through `generate_icon.swift`.
-The `icon-images` skill in `.claude/skills/` walks an agent through a round.
+The `perch-icon-images` skill in `.agents/skills/` walks an agent through a round.
 
 ## How the design was chosen
 
