@@ -356,7 +356,7 @@ final class TitleBarRecheckTests: XCTestCase {
     }
 
     @Test func barLineIsTheOneMostControlsShare() {
-        // Hesperus: a 40pt bar with its buttons centred 20pt down, a small
+        // An app with a 40pt bar and its buttons centred 20pt down, a small
         // chevron half a point lower, the traffic lights at 16.
         let bar = [CGRect(x: 88, y: 7, width: 22, height: 26), CGRect(x: 120, y: 7, width: 91, height: 26),
                    CGRect(x: 674, y: 14, width: 7, height: 12), CGRect(x: 3288, y: 14, width: 13, height: 13)]
@@ -366,7 +366,7 @@ final class TitleBarRecheckTests: XCTestCase {
                                                CGRect(x: 40, y: 8, width: 20, height: 20)], side: 22) == 3)
         #expect(TitleBarSlot.barTop(controls: [CGRect(x: 0, y: 0, width: 800, height: 600)], side: 22) == nil)
         #expect(TitleBarSlot.barTop(controls: [], side: 22) == nil)
-        // Hesperus with a toolbar: hits land on the 40pt toolbar, not its buttons.
+        // The same app with a toolbar: hits land on the 40pt toolbar, not its buttons.
         let toolbar = CGRect(x: 0, y: 0, width: 3440, height: 40)
         #expect(TitleBarSlot.barTop(controls: [], toolbar: toolbar, side: 22) == 9)
         #expect(TitleBarSlot.barTop(controls: [CGRect(x: 0, y: 4, width: 20, height: 20)], toolbar: toolbar,
