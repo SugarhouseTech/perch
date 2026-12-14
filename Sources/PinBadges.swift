@@ -795,27 +795,18 @@ private final class BadgeView: NSView {
         HoverLabel.shared.hide(for: self)
     }
 
-    /// A perched window's button must be obvious at a glance, as the old
-    /// solid orange one was: a ring of the robin's orange round a dark centre,
-    /// so the robin's own orange breast still shows inside it.
-    private static let perchedCentre = NSColor(white: 0.13, alpha: 1)
+    /// The robin in flight on a white disc, or settled on a branch before a
+    /// sunset in an orange ring: a perched window's button must be obvious at
+    /// a glance. Pictures at exactly this size, cut by scripts/badge-images.py.
+    private static let flying = NSImage(named: "BadgeFlying")
+    private static let perched = NSImage(named: "BadgePerched")
 
     override func draw(_ dirtyRect: NSRect) {
-        let disc = bounds.insetBy(dx: 1, dy: 1)
-        if pinned {
-            MenuBarGlyph.breast.setFill()
-            NSBezierPath(ovalIn: disc).fill()
-            (hovering ? Self.perchedCentre.withAlphaComponent(0.8) : Self.perchedCentre).setFill()
-            NSBezierPath(ovalIn: disc.insetBy(dx: 2, dy: 2)).fill()
-        } else {
-            NSColor.gray.withAlphaComponent(hovering ? 0.85 : 0.5).setFill()
-            NSBezierPath(ovalIn: disc).fill()
-        }
-        // The same robin as the menu bar: in flight on a window that can be
-        // perched, perched on one that is. Hovering only brightens the
-        // button; showing the other bird read as the state having changed.
-        MenuBarGlyph.draw(in: bounds.insetBy(dx: pinned ? 4.5 : 3.5, dy: pinned ? 4.5 : 3.5),
-                          color: .white, pinned: pinned, warning: false)
+        // Hovering only changes how solid the button is; showing the other
+        // bird read as the state having changed.
+        let opacity = pinned ? (hovering ? 0.85 : 1) : (hovering ? 1 : 0.85)
+        (pinned ? Self.perched : Self.flying)?
+            .draw(in: bounds, from: .zero, operation: .sourceOver, fraction: opacity)
     }
 }
 

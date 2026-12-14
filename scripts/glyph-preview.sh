@@ -5,8 +5,8 @@
 #     scripts/glyph-preview.sh
 #
 # Writes .build/glyph-preview/glyphs.png (each state large on the 24 unit
-# grid, at real size in light and dark menu bars, and on the title bar
-# buttons) and flying.svg and perched.svg, for editing in a vector editor.
+# grid, and at real size in light and dark menu bars) and flying.svg and
+# perched.svg, for editing in a vector editor.
 # Copy edited path data back into MenuBarGlyph.Shape. See docs/branding.
 set -e
 cd "$(dirname "$0")/.."
@@ -40,7 +40,7 @@ for (i, (pinned, dark)) in [(false, false), (true, false), (false, true), (true,
     MenuBarGlyph.draw(in: r, color: dark ? .white : .black, pinned: pinned, warning: false)
 }
 
-// Real size in menu bars, then the title bar buttons.
+// Real size in menu bars.
 for (row, dark) in [false, true].enumerated() {
     let y = 70.0 - Double(row) * 34
     (dark ? NSColor(white: 0.16, alpha: 1) : NSColor(white: 0.92, alpha: 1)).setFill()
@@ -49,16 +49,6 @@ for (row, dark) in [false, true].enumerated() {
     for (i, (p, w)) in [(false, false), (true, false), (false, true), (true, true)].enumerated() {
         MenuBarGlyph.draw(in: NSRect(x: pad + 10 + Double(i) * 28, y: y + 4, width: 18, height: 18), color: ink, pinned: p, warning: w)
     }
-    let bx = 260.0
-    (dark ? NSColor(white: 0.16, alpha: 1) : NSColor(white: 0.92, alpha: 1)).setFill()
-    NSRect(x: bx, y: y, width: 90, height: 26).fill()
-    let b1 = NSRect(x: bx + 12, y: y + 2, width: 22, height: 22).insetBy(dx: 1, dy: 1)
-    NSColor.gray.withAlphaComponent(0.5).setFill(); NSBezierPath(ovalIn: b1).fill()
-    MenuBarGlyph.draw(in: b1.insetBy(dx: 2.5, dy: 2.5), color: .white, pinned: false, warning: false)
-    let b2 = NSRect(x: bx + 50, y: y + 2, width: 22, height: 22).insetBy(dx: 1, dy: 1)
-    MenuBarGlyph.breast.setFill(); NSBezierPath(ovalIn: b2).fill()
-    NSColor(white: 0.13, alpha: 1).setFill(); NSBezierPath(ovalIn: b2.insetBy(dx: 2, dy: 2)).fill()
-    MenuBarGlyph.draw(in: b2.insetBy(dx: 3.5, dy: 3.5), color: .white, pinned: true, warning: false)
 }
 try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(out)/glyphs.png"))
 

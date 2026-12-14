@@ -1,14 +1,14 @@
 # Perch's icons
 
 Perch's mark is a robin, side on and facing left, with an orange breast: in
-flight while nothing is perched, settled on a branch while something is. It
-faces left because the perch button sits at the right of a title bar, so the
-bird looks along the bar towards it.
+flight while nothing is perched, settled on a branch while something is. The
+title bar buttons are full-colour pictures of the same two poses, facing right
+as they were painted.
 
 | What | Where it lives | How it is made |
 |---|---|---|
 | Menu bar icon, both states | `Sources/MenuBarGlyph.swift` (`MenuBarGlyph.Shape`) | Vector paths, drawn by the app |
-| Title bar buttons | `Sources/PinBadges.swift` (`BadgeView.draw`) | The same robin on a circle |
+| Title bar buttons | `Resources/BadgeFlying.png`, `BadgePerched.png` (and `@2x`) | `scripts/badge-images.py` |
 | App icon | `docs/branding/app-icon-art.png` → `Resources/AppIcon.icns` | `swift generate_icon.swift` |
 | References | `docs/branding/reference/` | The images the shapes were traced from |
 
@@ -27,7 +27,7 @@ SVG (`M`, `L`, `C`, `Z`, absolute coordinates only). Each has:
 To change a shape:
 
 1. Run `scripts/glyph-preview.sh`. It renders the shapes large on the grid,
-   at real size in light and dark menu bars, and on the title bar buttons, to
+   and at real size in light and dark menu bars, to
    `.build/glyph-preview/glyphs.png`, and writes `flying.svg` and
    `perched.svg` beside it.
 2. Edit either the path data in `MenuBarGlyph.Shape` directly, or the SVG in
@@ -41,6 +41,19 @@ The original is `reference/menubar-robin.png`: Google Gemini Nano Banana 2.1's
 "orange breast" row from the third round of exploration below, facing right
 as it was generated. Its outlines were fitted with smoothed contours
 simplified to a few dozen points, then mirrored (x becomes 24 − x).
+
+## The title bar buttons
+
+Not perched is C6O4 from the [archive](archive/README.md), a flying robin on
+a white disc; perched is C6O5, a robin on a branch before a sunset, in an
+orange ring. Both come from one sheet by OpenAI GPT-5.4 Image 2.
+`scripts/badge-images.py` cuts them out and saves them at exactly the size
+they are drawn, 22 points. To change one, point the script at another sheet
+or cell and run:
+
+```sh
+uv run --with pillow python scripts/badge-images.py
+```
 
 ## The app icon
 
@@ -114,5 +127,6 @@ round, turned to face left. Either way the glyph is vector paths, so it is
 crisp at every size and costs nothing to draw.
 
 A sixth round, in December 2026, explored the title bar button only: a
-robin crossed with a push pin, and a full-colour button to offer beside the
-monochrome one. Nothing from it has shipped.
+robin crossed with a push pin, and a full-colour button. Two of the colour
+ones replaced the monochrome button that month (above); the menu bar keeps
+the glyph.
