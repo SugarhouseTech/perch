@@ -10,7 +10,7 @@ already perched:
 
 - Press `control` `command` `P`. Change or clear the shortcut in Settings → Behavior.
 - Click the robin in the window's title bar. A perched window
-  shows a perched robin in an orange ring; click it to unperch.
+  shows a robin on a branch. Click it to unperch.
 - Click the menu bar icon and choose the window at the top.
 
 If Perch cannot find room between the toolbar controls, it leaves the button
@@ -69,12 +69,17 @@ remembers the pane you last used.
 
 ### Behavior
 
-- **Perching**: the shortcut; the perch and unperch buttons, and whether
-  they go **At the left** of the title bar, beside the window's own buttons
-  and after a title drawn there (the default), or **At the right** (the other
-  side is used when there's no room); and
-  whether an unperched window is brought to the front (**Leave it there**)
-  or left where it was (**Hide it**).
+- **Perching** sets the shortcut and whether an unperched window comes
+  to the front (**Leave it there**) or stays where it was (**Hide it**).
+- **Title Bar Buttons** lets you try the robin on a sample window. Click it
+  to perch or unperch the sample, or choose **Perched, inactive** to see how
+  it looks when you switch windows. The sample never affects a real window.
+  Choose which buttons appear and whether to start looking for room at the
+  left (the default) or the right of the title bar.
+- **Show buttons in color** is on by default. Turn it off for gray robins.
+  To keep color only while the window is active, leave it on and enable
+  **Fade to gray when the perched window is inactive**. The menu bar icon
+  stays the same.
 - **Perched Windows**: clicking and scrolling without switching, and
   whether perched windows show on every desktop.
 

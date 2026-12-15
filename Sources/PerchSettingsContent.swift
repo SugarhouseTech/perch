@@ -17,6 +17,8 @@ struct PerchSettingsContent: View {
     @AppStorage(UnpinBehavior.key) private var unpinBehavior: UnpinBehavior = .default
     @AppStorage(PinBadgeController.pinnedKey) private var badgePinned: Bool = true
     @AppStorage(PinBadgeController.focusedKey) private var badgeFocused: Bool = true
+    @AppStorage(BadgeAppearance.colorKey) private var badgeColor = BadgeAppearance.default.color
+    @AppStorage(BadgeAppearance.fadeKey) private var fadeInactive = BadgeAppearance.default.fadeInactive
     @AppStorage(BadgeSide.key) private var badgeSide: BadgeSide = .default
     @AppStorage(PerchPermissionActions.askedAccessibilityKey) private var askedAccessibility = false
     @AppStorage(PerchPermissionActions.askedScreenRecordingKey) private var askedScreenRecording = false
@@ -122,6 +124,16 @@ struct PerchSettingsContent: View {
                 },
                 onRecordingChanged: { delegate.setHotkeySuspended($0) }
             )
+            Picker(selection: $unpinBehavior) {
+                ForEach(UnpinBehavior.allCases, id: \.self) { Text($0.title).tag($0) }
+            } label: {
+                Text("When you unperch a window")
+            }
+        }
+
+        Section("Title Bar Buttons") {
+            BadgePreview(appearance: BadgeAppearance(color: badgeColor, fadeInactive: fadeInactive),
+                         side: badgeSide, showFlying: badgeFocused, showPerched: badgePinned)
             Toggle("Show a perch button in the title bar of the window you're using", isOn: $badgeFocused)
             Toggle("Show an unperch button on perched windows", isOn: $badgePinned)
             Picker(selection: $badgeSide) {
@@ -130,11 +142,10 @@ struct PerchSettingsContent: View {
                 Text("Put perch buttons in the title bar")
             }
             .disabled(!badgeFocused && !badgePinned)
-            Picker(selection: $unpinBehavior) {
-                ForEach(UnpinBehavior.allCases, id: \.self) { Text($0.title).tag($0) }
-            } label: {
-                Text("When you unperch a window")
-            }
+            Toggle("Show buttons in color", isOn: $badgeColor)
+                .disabled(!badgeFocused && !badgePinned)
+            Toggle("Fade to gray when the perched window is inactive", isOn: $fadeInactive)
+                .disabled(!badgeColor || !badgePinned)
         }
 
         // The frame rate is not offered here: a perched window redraws only

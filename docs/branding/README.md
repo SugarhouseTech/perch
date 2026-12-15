@@ -2,7 +2,7 @@
 
 Perch's mark is a robin, side on and facing left, with an orange breast: in
 flight while nothing is perched, settled on a branch while something is. The
-title bar buttons are full-colour pictures of the same two poses, facing right
+title bar buttons use the same two poses, facing right
 as they were painted.
 
 | What | Where it lives | How it is made |
@@ -54,6 +54,12 @@ or cell and run:
 ```sh
 uv run --with pillow python scripts/badge-images.py
 ```
+
+The originals are the light appearance in color. `BadgeArtwork` derives
+a cooler flying disc and a dimmer sunset for dark mode and a grayscale
+version of each, preserving both resolutions and the transparent margins.
+The live buttons follow the effective macOS appearance. The preview in
+Settings → Behavior uses the same images.
 
 ## The app icon
 

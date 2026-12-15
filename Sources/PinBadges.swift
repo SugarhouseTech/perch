@@ -1,8 +1,8 @@
 import AppKit
 
-/// Small perch buttons in the top-right corner of windows' title bars.
+/// Small perch buttons in windows' title bars.
 ///
-/// - On every perched window, an orange-ringed button with a perched robin: click it to
+/// - On every perched window, a button with a perched robin: click it to
 ///   unperch. It follows the floating copy while that is showing, and the
 ///   real window while you are in its app.
 /// - On the window you are working in, a faint button with a robin in flight:
@@ -38,6 +38,7 @@ final class PinBadgeController {
     private var onlyWhenPinned: Set<String> = []
     /// Apps Perch ignores: no buttons on their windows at all.
     private var ignoredApps: Set<String> = []
+    private var badgeAppearance = BadgeAppearance.default
 
     // Nothing here runs on a timer while nothing is happening. A badge only
     // has to move when a window does, and every way a window can change says
@@ -185,6 +186,7 @@ final class PinBadgeController {
         slots.side = BadgeSide.stored(in: .standard)
         slots.sides = BadgeOffsets.sides()
         slots.pixelCheck = Edition.current.usesAccessibility ? PixelCheck.stored(in: .standard) : .off
+        badgeAppearance = BadgeAppearance.stored(in: .standard)
         onlyWhenPinned = BadgeOffsets.onlyWhenPinned()
         ignoredApps = BadgeOffsets.ignored()
     }
@@ -259,7 +261,12 @@ final class PinBadgeController {
     }
 
     private func readFocusedWindow() {
-        guard Self.showsFocused else { focusedWindow = nil; return }
+        guard badgeAppearance.needsFocus(showsFocused: Self.showsFocused,
+                                         showsPinned: Self.showsPinned,
+                                         hasPins: !tracker.pinnedWindows.isEmpty) else {
+            focusedWindow = nil
+            return
+        }
         switch Self.focusedForeignWindow() {
         case .window(let window):
             focusedWindow = window
@@ -382,6 +389,8 @@ final class PinBadgeController {
             badge.contextMenu = { [weak self, weak badge] in
                 self?.buttonMenu(pid: pid, appName: name, perched: true) { badge?.onClick?() }
             }
+            let active = focusedWindow.map { $0.windowID == pw.windowID && $0.ownerPID == pw.ownerPID } ?? false
+            badge.configure(appearance: badgeAppearance, active: active)
             // While the floating pin is showing it is what you see, and it may be
             // cropped or moved away from the real window, so the badge goes on it.
             if let overlay = tracker.overlay(for: pw.windowID), overlay.isPinVisible, overlay.isVisible {
@@ -409,7 +418,7 @@ final class PinBadgeController {
     }
 
     private func updateFocusedBadge() {
-        guard let fw = focusedWindow, !tracker.isPinned(windowID: fw.windowID),
+        guard Self.showsFocused, let fw = focusedWindow, !tracker.isPinned(windowID: fw.windowID),
               onlyWhenPinned.isEmpty || !onlyWhenPinned.contains(slots.bundleID(of: fw.ownerPID)),
               ignoredApps.isEmpty || !ignoredApps.contains(slots.bundleID(of: fw.ownerPID)),
               let (frame, title) = Self.onScreen(fw.windowID),
@@ -430,6 +439,7 @@ final class PinBadgeController {
             self?.toggle(full?.windowID == fw.windowID ? full! : fw)
         }
         let (pid, name) = (fw.ownerPID, fw.ownerName)
+        focusedBadge.configure(appearance: badgeAppearance, active: true)
         focusedBadge.contextMenu = { [weak self] in
             self?.buttonMenu(pid: pid, appName: name, perched: false) { self?.focusedBadge.onClick?() }
         }
@@ -649,6 +659,10 @@ private final class BadgePanel: NSPanel {
         order(.above, relativeTo: windowNumber)
     }
 
+    func configure(appearance: BadgeAppearance, active: Bool) {
+        (contentView as? BadgeView)?.configure(appearance: appearance, active: active)
+    }
+
     /// Follow a press on the badge until the button is released: a click if
     /// it stayed put, otherwise a drag along the window's title bar, kept for
     /// the window's app when dropped.
@@ -716,6 +730,7 @@ private final class BadgeView: NSView {
     private let pinned: Bool
     private unowned let panel: BadgePanel
     private var hovering = false { didSet { needsDisplay = true } }
+    private var usesColor = true
 
     init(pinned: Bool, panel: BadgePanel) {
         self.pinned = pinned
@@ -795,17 +810,24 @@ private final class BadgeView: NSView {
         HoverLabel.shared.hide(for: self)
     }
 
-    /// The robin in flight on a white disc, or settled on a branch before a
-    /// sunset in an orange ring: a perched window's button must be obvious at
-    /// a glance. Pictures at exactly this size, cut by scripts/badge-images.py.
-    private static let flying = NSImage(named: "BadgeFlying")
-    private static let perched = NSImage(named: "BadgePerched")
+    func configure(appearance: BadgeAppearance, active: Bool) {
+        let color = appearance.usesColor(perched: pinned, active: active)
+        guard usesColor != color else { return }
+        usesColor = color
+        needsDisplay = true
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         // Hovering only changes how solid the button is; showing the other
         // bird read as the state having changed.
         let opacity = pinned ? (hovering ? 0.85 : 1) : (hovering ? 1 : 0.85)
-        (pinned ? Self.perched : Self.flying)?
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        BadgeArtwork.image(perched: pinned, dark: dark, color: usesColor)?
             .draw(in: bounds, from: .zero, operation: .sourceOver, fraction: opacity)
     }
 }
