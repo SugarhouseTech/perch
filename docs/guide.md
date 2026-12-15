@@ -8,7 +8,7 @@ everything else.
 Each of these perches the window you're using, and unperches it if it is
 already perched:
 
-- Press `control` `command` `P`. Change or clear the shortcut in Settings.
+- Press `control` `command` `P`. Change or clear the shortcut in Settings → Behavior.
 - Click the robin in the window's title bar. A perched window
   shows a perched robin in an orange ring; click it to unperch.
 - Click the menu bar icon and choose the window at the top.
@@ -53,14 +53,21 @@ Open **Settings…** from the menu bar icon, or open Perch again while it is
 running. If an update window is already open, reopening Perch brings it to
 the front, even with the menu bar and Dock icons hidden.
 
-See the [General](images/settings.png) and [Apps](images/settings-apps.png) panes, from the direct download.
-
 The top of Settings shows the version and whose licence Perch runs under,
 with links to the Perch website, managing your licence, the source on
-GitHub, and support (the copy button beside the address copies it). The
-sidebar has two panes: **General** and **Apps**.
+GitHub, and support (the copy button beside the address copies it). The sidebar
+remembers the pane you last used.
 
-**General**:
+### General
+
+- **Open at login**: Perch enables it on a new install
+  and preserves your choice when you update.
+  **Show in menu bar (top of screen)** is on by default. If you hide the icon,
+  open Perch again from Applications to reach Settings. **Highlight the menu bar
+  icon with a gray oval** makes the robin easier to spot on busy wallpapers.
+- **Permissions** shows what’s granted and how to restore access.
+
+### Behavior
 
 - **Perching**: the shortcut; the perch and unperch buttons, and whether
   they go **At the left** of the title bar, beside the window's own buttons
@@ -70,23 +77,8 @@ sidebar has two panes: **General** and **Apps**.
   or left where it was (**Hide it**).
 - **Perched Windows**: clicking and scrolling without switching, and
   whether perched windows show on every desktop.
-- **General** includes **Open at login**. Perch enables it on a new install
-  and preserves your choice when you update.
-  **Show in menu bar (top of screen)** is on by default. If you hide the icon,
-  open Perch again from Applications to reach Settings. **Highlight the menu bar
-  icon with a gray oval** makes the robin easier to spot on busy wallpapers.
-- **License** (direct download) shows your trial or licence status. After the
-  14-day trial, you can still unperch existing windows. Choose **Enter Key…**
-  to activate the key from your receipt and perch more windows. **Lost your key?**
-  opens the order lookup. **Deactivate This Mac** frees its place on your licence.
-- **Updates** (direct download) checks daily while Perch is running.
-  **Install updates automatically** is on by default. Perch can download an
-  update while you work and restart once your last perched window is gone.
-  Turn it off to review future updates before installing, or choose **Check for
-  Updates** to check now.
-- **Permissions**: what's granted, with a button for what isn't.
 
-**Apps**: change how Perch treats an app.
+### Custom App Rules
 
 - **Pause Perch while this app is in front** hides perched windows and their
   buttons on every display, stops capture, and lets the app use the perch
@@ -104,6 +96,20 @@ sidebar has two panes: **General** and **Apps**.
 - **Show the button only when window is perched**.
 - Choose **Add an App** to pick a running app. Click the minus button beside
   its name to forget its settings.
+
+### License & Updates (direct download only)
+
+- **License** shows your trial or licence status. After the
+  14-day trial, you can still unperch existing windows. Choose **Enter Key…**
+  to activate the key from your receipt and perch more windows. **Lost your key?**
+  opens the order lookup. **Deactivate This Mac** frees its place on your licence.
+- **Updates** checks daily while Perch is running.
+  **Install updates automatically** is on by default. Perch can download an
+  update while you work and restart once your last perched window is gone.
+  Turn it off to review future updates before installing, or choose **Check for
+  Updates** to check now.
+
+### Closing Settings
 
 **Done** closes Settings and keeps Perch running in the background. **Quit Perch** exits the app.
 

@@ -23,7 +23,7 @@ does more, with the Accessibility permission the App Store doesn't allow:
 - The robin keeps up with windows you move with the keyboard or a window manager.
 
 It has a free trial and updates itself; automatic installs wait until your
-last window is unperched. You can turn them off in **Settings → General**.
+last window is unperched. You can turn them off in **Settings → License & Updates**.
 
 **Or build it** yourself, free, with the Xcode command line tools
 (Swift 6.2 or later). This builds the direct download's version, without the

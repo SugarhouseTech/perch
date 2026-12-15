@@ -3,6 +3,8 @@ import SwiftUI
 struct PerchSettingsContent: View {
     let tracker: PinnedWindowTracker
     let delegate: AppDelegate
+    @Environment(\.colorScheme) private var scheme
+    private var palette: SettingsPalette { SettingsPalette(scheme) }
 
     // @AppStorage (not computed Bindings) so SwiftUI's selection state stays in
     // sync with the store — a computed Binding here goes stale after the first
@@ -52,13 +54,17 @@ struct PerchSettingsContent: View {
     var body: some View {
         VStack(spacing: 0) {
             SettingsHeader()
+                .background(LinearGradient(colors: [palette.sunrise, palette.paper, palette.mist],
+                                           startPoint: .leading, endPoint: .trailing))
             Divider()
             panes
         }
         // A settled size, as System Settings keeps: a long pane scrolls
         // inside it. Smaller on a display without room for it.
-        .frame(minWidth: 560, idealWidth: 720, maxWidth: .infinity,
+        .frame(minWidth: 560, idealWidth: 760, maxWidth: .infinity,
                minHeight: 380, idealHeight: 620, maxHeight: .infinity)
+        .tint(palette.teal)
+        .background(palette.paper)
         // The Settings window is cached, so these watchers would otherwise poll
         // for the life of the app once Settings had been opened. On the whole
         // window, not the pane showing them, which may never be opened.
@@ -70,35 +76,29 @@ struct PerchSettingsContent: View {
 
     private var panes: some View {
         HStack(spacing: 0) {
-            List(SettingsPane.allCases, id: \.self, selection: Binding(
-                get: { pane },
-                set: { if let chosen = $0 { pane = chosen } }
-            )) { pane in
-                Label(pane.title, systemImage: pane.symbol)
-            }
-            .listStyle(.sidebar)
-            .frame(width: 170)
+            SettingsSidebar(pane: $pane, palette: palette)
             Divider()
             Form {
                 switch pane {
                 case .general: general
+                case .behavior: behavior
                 case .apps: BadgeOffsetSettings(badgeControlsEnabled: badgePinned || badgeFocused)
+                #if PERCH_DIRECT
+                case .license:
+                    LicenseSettingsSection()
+                    UpdateSettingsSection()
+                #endif
                 }
             }
             .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
+            .id(pane)
             // Every label and description can be selected and copied.
             .textSelection(.enabled)
         }
     }
 
-    // Everything below is a plain grouped form: no fonts, sizes or spacing of
-    // its own. A second `Text` in a label is the row's description, which the
-    // form sets in its own secondary style.
-    // Ordered by how often each is likely to be wanted: pinning itself, how
-    // pins behave, then the app and permissions.
-    // The words say what the user sees and gets, in the menu's terms: a
-    // perched window is the floating copy of a window.
-    @ViewBuilder private var general: some View {
+    @ViewBuilder private var behavior: some View {
         Section("Perching") {
             JorvikShortcutRecorder(
                 label: "Perch or unperch the window you're using",
@@ -163,17 +163,14 @@ struct PerchSettingsContent: View {
                 tracker.updateAllSpaces()
             }
         }
+    }
 
+    @ViewBuilder private var general: some View {
         Section("General") {
             JorvikLaunchAtLoginToggle()
             MenuBarVisibilitySettings()
             MenuBarPillToggle { delegate.updateIcon() }
         }
-
-        #if PERCH_DIRECT
-        LicenseSettingsSection()
-        UpdateSettingsSection()
-        #endif
 
         Section("Permissions") {
             if Edition.current.usesAccessibility {
@@ -201,21 +198,33 @@ struct PerchSettingsContent: View {
 /// The panes of Settings, the last one chosen kept for next time.
 enum SettingsPane: String, CaseIterable {
     case general
+    case behavior
     case apps
+    #if PERCH_DIRECT
+    case license
+    #endif
 
     static let key = "settingsPane"
 
     var title: String {
         switch self {
         case .general: "General"
-        case .apps: "Apps"
+        case .behavior: "Behavior"
+        case .apps: "Custom App Rules"
+        #if PERCH_DIRECT
+        case .license: "License & Updates"
+        #endif
         }
     }
 
     var symbol: String {
         switch self {
         case .general: "gearshape"
-        case .apps: "square.grid.2x2"
+        case .behavior: "slider.horizontal.3"
+        case .apps: "square.grid.2x2.fill"
+        #if PERCH_DIRECT
+        case .license: "key.fill"
+        #endif
         }
     }
 }
