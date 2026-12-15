@@ -11,7 +11,7 @@ import SwiftUI
 /// them can need a restart to take effect.
 enum SetupWindow {
 
-    private static var window: NSWindow?
+    private(set) static var window: NSWindow?
     private static let shownKey = "didShowSetup"
 
     static var isFirstLaunch: Bool { !UserDefaults.standard.bool(forKey: shownKey) }
@@ -81,7 +81,7 @@ private struct SetupView: View {
     // prompt once; after that the only way to grant is in System Settings, so
     // the button takes the user there instead of appearing to do nothing.
     @AppStorage(PerchPermissionActions.askedAccessibilityKey) private var askedAccessibility = false
-    @AppStorage("askedScreenRecording") private var askedScreenRecording = false
+    @AppStorage(PerchPermissionActions.askedScreenRecordingKey) private var askedScreenRecording = false
 
     private var allGranted: Bool {
         (!Edition.current.usesAccessibility || accessibility.isGranted) && screenRecording.isGranted
@@ -111,7 +111,7 @@ private struct SetupView: View {
                 title: "Accessibility",
                 reason: "To identify the window you’re using, show perch buttons, handle your shortcut, and bring a window forward.",
                 granted: accessibility.isGranted,
-                buttonTitle: PerchPermissionActions.accessibilityButtonTitle(hasAsked: askedAccessibility),
+                buttonTitle: PerchPermissionActions.buttonTitle(hasAsked: askedAccessibility),
                 action: PerchPermissionActions.requestAccessibility
             )
             }
@@ -125,17 +125,8 @@ private struct SetupView: View {
                     // title bar's buttons are by looking (`TitleBarLook`).
                     : "A perched window is a live picture of the real one. Perch films only the windows you perch, while they are showing, and glances at the top of the window you’re using to place its perch button. Nothing is saved or sent anywhere.",
                 granted: screenRecording.isGranted,
-                buttonTitle: askedScreenRecording ? "Open System Settings" : "Allow\u{2026}",
-                action: {
-                    if askedScreenRecording {
-                        JorvikPermissionWatcher.openSettings(pane: .screenRecording)
-                    } else {
-                        askedScreenRecording = true
-                        // Shows the system's prompt the first time ever, and
-                        // adds Perch to the list in System Settings.
-                        _ = CGRequestScreenCaptureAccess()
-                    }
-                },
+                buttonTitle: PerchPermissionActions.buttonTitle(hasAsked: askedScreenRecording),
+                action: PerchPermissionActions.requestScreenRecording,
                 note: askedScreenRecording && !screenRecording.isGranted
                     ? ("Already switched it on? macOS applies it when Perch restarts.", "Restart Perch", { SetupWindow.relaunch() })
                     : nil

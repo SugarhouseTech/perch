@@ -1,5 +1,4 @@
 import SwiftUI
-import ScreenCaptureKit
 
 struct PerchSettingsContent: View {
     let tracker: PinnedWindowTracker
@@ -18,6 +17,7 @@ struct PerchSettingsContent: View {
     @AppStorage(PinBadgeController.focusedKey) private var badgeFocused: Bool = true
     @AppStorage(BadgeSide.key) private var badgeSide: BadgeSide = .default
     @AppStorage(PerchPermissionActions.askedAccessibilityKey) private var askedAccessibility = false
+    @AppStorage(PerchPermissionActions.askedScreenRecordingKey) private var askedScreenRecording = false
     @AppStorage(SettingsPane.key) private var pane: SettingsPane = .general
 
     /// Both kept current by JorvikKit — see `JorvikPermissionWatcher`. These two rows used
@@ -175,7 +175,7 @@ struct PerchSettingsContent: View {
             PermissionRow(title: "Accessibility",
                           help: "Perch needs to identify windows, scroll, and bring windows forward.",
                           granted: accessibility.isGranted) {
-                Button(PerchPermissionActions.accessibilityButtonTitle(hasAsked: askedAccessibility),
+                Button(PerchPermissionActions.buttonTitle(hasAsked: askedAccessibility),
                        action: PerchPermissionActions.requestAccessibility)
             }
             }
@@ -183,14 +183,8 @@ struct PerchSettingsContent: View {
             PermissionRow(title: "Screen Recording",
                           help: "Perch needs to see window contents to keep it on top.",
                           granted: screenRecording.isGranted) {
-                Button("Grant Access") {
-                    // The prompt only ever appears once; after a denial this silently
-                    // records a request and returns false, so send them where they can
-                    // actually flip it.
-                    if !CGRequestScreenCaptureAccess() {
-                        JorvikPermissionWatcher.openSettings(pane: .screenRecording)
-                    }
-                }
+                Button(PerchPermissionActions.buttonTitle(hasAsked: askedScreenRecording),
+                       action: PerchPermissionActions.requestScreenRecording)
             }
         }
     }

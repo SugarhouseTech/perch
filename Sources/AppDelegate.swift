@@ -148,7 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         // Shown without taking the keyboard: at login, it would otherwise
         // grab whatever the user had started typing into.
-        if SetupWindow.shouldShowAtLaunch { SetupWindow.show(shortcut: shortcutDisplayString(), activate: false) }
+        if SetupWindow.shouldShowAtLaunch { presentSetup(activate: false) }
     }
 
     /// The store build leaves it to the switch in Settings: App Review does not
@@ -172,7 +172,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func showSetup() {
-        SetupWindow.show(shortcut: shortcutDisplayString())
+        presentSetup(activate: true)
+    }
+
+    private func presentSetup(activate: Bool) {
+        SetupWindow.show(shortcut: shortcutDisplayString(), activate: activate)
+        showInDockWhileOpen(SetupWindow.window, activate: activate)
     }
 
     // One-shot removal of the user-chosen pill colour key from the old design.
@@ -197,6 +202,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         #if PERCH_DIRECT
         if Updater.shared.showUpdateIfInProgress() { return false }
         #endif
+        if let window = SetupWindow.window, dockObservers[ObjectIdentifier(window)] != nil {
+            showSetup()
+            return false
+        }
         // Floating copies also count as visible windows. Settings must be
         // reachable even when one is on screen or a permission is missing.
         openSettings()
@@ -468,20 +477,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         showInDockWhileOpen(JorvikSettingsWindow.current)
     }
 
-    private var settingsCloseObserver: (any NSObjectProtocol)?
+    // Setup and Settings can overlap. Only the last close hides the Dock icon.
+    private var dockObservers: [ObjectIdentifier: any NSObjectProtocol] = [:]
 
-    /// While Settings is open Perch shows in the Dock and the app switcher,
-    /// so the window can be found again after clicking away; it goes back to
-    /// running in the background when the window closes.
-    private func showInDockWhileOpen(_ window: NSWindow?) {
+    private func showInDockWhileOpen(_ window: NSWindow?, activate: Bool = true) {
         guard let window else { return }
-        NSApp.setActivationPolicy(.regular)
-        NSApp.activate()
-        guard settingsCloseObserver == nil else { return }
-        settingsCloseObserver = NotificationCenter.default.observeOnMain(NSWindow.willCloseNotification, object: window) { [weak self] _ in
-            NSApp.setActivationPolicy(.accessory)
-            if let token = self?.settingsCloseObserver { NotificationCenter.default.removeObserver(token) }
-            self?.settingsCloseObserver = nil
+        let id = ObjectIdentifier(window)
+        if dockObservers.isEmpty { NSApp.setActivationPolicy(.regular) }
+        if activate { NSApp.activate() }
+        guard dockObservers[id] == nil else { return }
+        dockObservers[id] = NotificationCenter.default.observeOnMain(NSWindow.willCloseNotification, object: window) { [weak self] _ in
+            guard let self, let token = self.dockObservers.removeValue(forKey: id) else { return }
+            NotificationCenter.default.removeObserver(token)
+            if self.dockObservers.isEmpty { NSApp.setActivationPolicy(.accessory) }
         }
     }
 

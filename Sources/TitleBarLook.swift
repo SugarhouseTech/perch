@@ -15,7 +15,8 @@ enum TitleBarLook {
     static func capture(windowID: CGWindowID, pid: pid_t, size: CGSize) async -> TitleBarPixels? {
         let width = Int(size.width.rounded(.down))
         let height = Int(min(TitleBarPixels.height, size.height).rounded(.down))
-        guard width > 0, height > 0,
+        // Listing windows can prompt on every focus change before consent.
+        guard width > 0, height > 0, CGPreflightScreenCaptureAccess(),
               // A badge is only placed on a window on screen, so the shorter list does.
               let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
               let window = content.windows.first(where: {

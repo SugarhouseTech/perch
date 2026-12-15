@@ -440,6 +440,12 @@ class WindowOverlay: NSPanel {
     /// lifecycle sees to that.
     private func resolveSCWindow() {
         Task { @MainActor in
+            // A retry may outlive the grant checked when the window was perched.
+            guard !isRemoved else { return }
+            guard CGPreflightScreenCaptureAccess() else {
+                send(.resolveFailed(denied: true))
+                return
+            }
             let result: Result<SCShareableContent, any Error>
             do {
                 result = .success(try await SCShareableContent.excludingDesktopWindows(
