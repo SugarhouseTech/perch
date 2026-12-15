@@ -41,6 +41,10 @@ final class PinnedWindowTracker {
 
     /// Called whenever the pinned set changes.
     var onChange: (() -> Void)?
+    /// Preserve the source window's button through a change from any control.
+    var onWillToggle: ((pid_t, UInt32) -> Void)?
+    /// Called only after a pinned window is confirmed closed.
+    var onWindowClosed: ((pid_t, UInt32) -> Void)?
     /// Called when a pin was taken down because Screen Recording was refused
     /// after the pin was made, so the user can be told why it went.
     var onCaptureDenied: ((PinnedWindow) -> Void)?
@@ -90,6 +94,7 @@ final class PinnedWindowTracker {
         guard !pinnedWindows.contains(pw) else { return }
         guard hasScreenRecording() else { return }
 
+        onWillToggle?(pw.ownerPID, pw.windowID)
         pinnedWindows.insert(pw)
 
         makeOverlay(for: pw)
@@ -140,6 +145,7 @@ final class PinnedWindowTracker {
     ///   refused) only takes the pin away, and never moves focus.
     func unpin(windowID: UInt32, byUser: Bool) {
         guard let pw = pinnedWindows.first(where: { $0.windowID == windowID }) else { return }
+        if byUser { onWillToggle?(pw.ownerPID, pw.windowID) }
         if byUser, UnpinBehavior.stored(in: .standard) == .focus {
             overlays[windowID]?.activateRealWindow()
         }
@@ -151,6 +157,7 @@ final class PinnedWindowTracker {
     }
 
     func unpinAll() {
+        for pw in pinnedWindows { onWillToggle?(pw.ownerPID, pw.windowID) }
         for (_, overlay) in overlays {
             overlay.hideOverlay()
         }
@@ -347,6 +354,7 @@ final class PinnedWindowTracker {
         guard !removed.isEmpty else { return }
         for pw in removed {
             wplog("pin: window closed, unperching wid=\(pw.windowID)")
+            onWindowClosed?(pw.ownerPID, pw.windowID)
             overlays[pw.windowID]?.hideOverlay()
             overlays[pw.windowID] = nil
             pausedPlacements[pw.windowID] = nil

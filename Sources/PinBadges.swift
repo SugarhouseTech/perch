@@ -39,6 +39,8 @@ final class PinBadgeController {
     /// Apps Perch ignores: no buttons on their windows at all.
     private var ignoredApps: Set<String> = []
     private var badgeAppearance = BadgeAppearance.default
+    private var trackingPress = false
+    private var deferredUpdate = false
 
     // Nothing here runs on a timer while nothing is happening. A badge only
     // has to move when a window does, and every way a window can change says
@@ -100,6 +102,12 @@ final class PinBadgeController {
         // The two switches and the distances in Settings.
         observe(.default, UserDefaults.didChangeNotification)
         slots.offsets = BadgeOffsets.all()
+        tracker.onWillToggle = { [weak self] pid, windowID in
+            self?.slots.beginInteraction(pid: pid, windowID: windowID)
+        }
+        tracker.onWindowClosed = { [weak self] pid, windowID in
+            self?.slots.forget(pid: pid, windowID: windowID)
+        }
         // The store build looks at a window's title bar in the background.
         slots.onLooked = { [weak self] in
             guard let self, !self.isPaused else { return }
@@ -252,12 +260,31 @@ final class PinBadgeController {
     ///   nothing about it changed. Done after anything that may have raised a
     ///   window over it; the steady timer for pins only moves badges.
     private func update(restack: Bool = true) {
+        guard !trackingPress else {
+            deferredUpdate = true
+            return
+        }
         slots.beginPass()
         updatePinnedBadges(restack: restack)
         updateFocusedBadge()
         // A window's app may not have described its title bar yet: keep
         // checking until it has, or the finder gives up on it.
         scheduleSlotRetry(at: slots.nextRecheckAt)
+    }
+
+    /// A click can replace the panel under the pointer. Finish tracking and
+    /// applying the action before letting a queued placement change the panel.
+    private func trackPress(on badge: BadgePanel, pid: pid_t, windowID: UInt32) {
+        badge.onTracking = { [weak self] pressed in
+            guard let self else { return }
+            self.trackingPress = pressed
+            if pressed {
+                self.slots.beginInteraction(pid: pid, windowID: windowID)
+            } else if self.deferredUpdate {
+                self.deferredUpdate = false
+                if !self.isPaused { self.update() }
+            }
+        }
     }
 
     private func readFocusedWindow() {
@@ -381,6 +408,7 @@ final class PinBadgeController {
                 pinnedBadges[pw.windowID] = b
                 return b
             }()
+            trackPress(on: badge, pid: pw.ownerPID, windowID: pw.windowID)
             badge.onClick = { [weak self] in
                 self?.toggle(ForeignWindow(windowID: pw.windowID, ownerPID: pw.ownerPID,
                                            ownerName: pw.ownerName, windowTitle: pw.windowTitle))
@@ -433,6 +461,7 @@ final class PinBadgeController {
             focusedBadge.orderOut(nil)
             return
         }
+        trackPress(on: focusedBadge, pid: fw.ownerPID, windowID: fw.windowID)
         focusedBadge.onClick = { [weak self] in
             // Full details (title and all) for the menu; the badge's own copy is minimal.
             let full = WindowDetector.getFrontmostForeignWindow()
@@ -512,11 +541,18 @@ final class PinBadgeController {
     /// found on the window scales with it. A cropped pin shows only part of the
     /// window and its corner is somewhere else entirely, so it keeps the corner.
     private func overlaySpot(_ windowID: UInt32, _ overlay: WindowOverlay) -> BadgeSpot? {
-        guard overlay.crop == nil,
-              let known = slots.knownSpot(pid: overlay.targetPID, windowID: windowID, side: BadgePanel.side),
-              known.size.width > 0 else { return .corner }
-        guard let spot = known.spot else { return nil }
-        return BadgePlacement.scaledSpot(spot, windowWidth: known.size.width,
+        guard overlay.crop == nil else { return .corner }
+        if let known = slots.knownSpot(pid: overlay.targetPID, windowID: windowID, side: BadgePanel.side) {
+            guard known.size.width > 0, let spot = known.spot else { return nil }
+            return BadgePlacement.scaledSpot(spot, windowWidth: known.size.width,
+                                             overlayWidth: overlay.frame.width, side: BadgePanel.side)
+        }
+        // A placement may still be pending. Ask the same finder used by the
+        // real window and scale its answer to the floating copy.
+        guard let (frame, title) = Self.onScreen(windowID), frame.width > 0,
+              let spot = slots.spot(pid: overlay.targetPID, windowID: windowID,
+                                    frame: frame, title: title, side: BadgePanel.side) else { return nil }
+        return BadgePlacement.scaledSpot(spot, windowWidth: frame.width,
                                          overlayWidth: overlay.frame.width, side: BadgePanel.side)
     }
 
@@ -596,6 +632,7 @@ private final class BadgePanel: NSPanel {
 
     static let side: CGFloat = 22
     var onClick: (() -> Void)?
+    var onTracking: ((Bool) -> Void)?
     /// The menu a right-click shows, made when it is asked for, so it says
     /// how things stand then.
     var contextMenu: (() -> NSMenu?)?
@@ -667,6 +704,9 @@ private final class BadgePanel: NSPanel {
     /// it stayed put, otherwise a drag along the window's title bar, kept for
     /// the window's app when dropped.
     func track(from down: NSEvent) {
+        let tracking = onTracking
+        tracking?(true)
+        defer { tracking?(false) }
         // The window and the click as they were when pressed: the badge can be
         // handed to another window while the button is down.
         let click = onClick

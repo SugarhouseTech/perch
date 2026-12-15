@@ -174,6 +174,41 @@ private struct DrawnBar {
         #expect(looked.spot(fixed: own, width: 600, side: side) == BadgeSpot(right: 378, top: 15))
     }
 
+    @Test func focusAndPerchingKeepTheSameSpotWhenControlsHide() throws {
+        let bar = DrawnBar(lightsMidY: 26, blocks: [CGRect(x: 82, y: 10, width: 70, height: 20)])
+        let original = try #require(entry(bar).spot(fixed: nil, width: 600, side: side))
+        let hidden = DrawnBar(lightsMidY: nil).pixels
+        var previous = original
+        for i in 1...8 {
+            let next = TitleBarSlotFinder.lookedEntry(i.isMultiple(of: 2) ? bar.pixels : hidden,
+                size: CGSize(width: 600, height: 400), prefer: .left, badge: side, previous: previous, at: Double(i))
+            let spot = try #require(next.spot(fixed: nil, width: 600, side: side))
+            previous = BadgePlacement.scaledSpot(spot, windowWidth: 600, overlayWidth: 600, side: side)
+            #expect(previous == original)
+        }
+    }
+
+    @Test func aVisibleControlAtTheOldHeightDisplacesTheRobin() {
+        let old = BadgeSpot(right: 420, top: 24)
+        let blocked = DrawnBar(blocks: [CGRect(x: 165, y: 34, width: 10, height: 10)])
+        let next = TitleBarSlotFinder.lookedEntry(blocked.pixels, size: CGSize(width: 600, height: 400),
+                                                  prefer: .left, badge: side, previous: old, at: 1)
+        #expect(next.spot(fixed: nil, width: 600, side: side) != old)
+    }
+
+    @Test func resizeKeepsTheNearEdgeAndTimeoutKeepsTheResult() throws {
+        let old = entry(DrawnBar(blocks: [CGRect(x: 82, y: 10, width: 70, height: 12)]))
+        let wide = CGSize(width: 850, height: 400)
+        let resized = try #require(old.spot(fixed: nil, width: wide.width, side: side))
+        #expect(wide.width - resized.right - side == fromLeft(old))
+        let next = TitleBarSlotFinder.failedLook(size: wide, end: .left, badge: side, probing: true,
+                                                 previous: resized, at: 2)
+        #expect(next.spot(fixed: nil, width: wide.width, side: side) == resized)
+        #expect(TitleBarSlotFinder.nextMeasurement(for: next, now: 20, dragging: false) == nil)
+        let manual = BadgePosition(anchor: .right, distance: 40, top: 3)
+        #expect(next.spot(fixed: manual, width: wide.width, side: side) == BadgeSpot(right: 40, top: 3))
+    }
+
     @Test func isFinal() {
         let e = entry(DrawnBar())
         #expect(TitleBarSlotFinder.nextMeasurement(for: e, now: 5, dragging: false) == nil)
