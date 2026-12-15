@@ -51,6 +51,8 @@ nonisolated struct StreamLifecycle {
         case resolved(found: Bool)
         /// The lookup failed. `denied`: for want of Screen Recording.
         case resolveFailed(denied: Bool)
+        /// ScreenCaptureKit explicitly refused access to screen contents.
+        case captureDenied
         /// The stream that was started could not be set up at all.
         case streamSetupFailed
         /// The running stream failed to start, or stopped on its own.
@@ -197,6 +199,15 @@ nonisolated struct StreamLifecycle {
                 return [.reportDenied]
             }
             return scheduleResolveRetry(start)
+
+        case .captureDenied:
+            guard !denied else { return [] }
+            denied = true
+            streamRunning = false
+            captureState = .stopped
+            resolving = false
+            resolveStartsStream = false
+            return [.reportDenied]
 
         case .streamSetupFailed:
             streamRunning = false

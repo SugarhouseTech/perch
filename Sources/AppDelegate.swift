@@ -82,7 +82,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Updater.shared.perchesDidChange()
             #endif
         }
+        // A title bar capture can be the first refusal, before any window is perched.
+        NotificationCenter.default.observeOnMain(PerchPermissionActions.didLoseCapture) { [weak self] _ in
+            self?.refreshPermissionWarning()
+        }
         tracker.onCaptureDenied = { [weak self] pw in
+            PerchPermissionActions.captureDenied()
             PinFeedbackHUD.show("Unperched: allow Screen Recording", windowID: CGWindowID(pw.windowID))
             self?.showSetup()
         }

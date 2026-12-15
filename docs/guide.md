@@ -116,9 +116,10 @@ defaults write tech.sugarhouse.Perch captureRate -float 10
 
 ## Permissions
 
-Both are in System Settings → Privacy & Security. The setup window asks for
-them on first run and reappears at launch while either is missing. The menu bar
-icon shows a red dot until both are granted.
+Open System Settings → Privacy & Security. The App Store edition needs only
+Screen Recording. Other editions also use Accessibility. While a permission
+is missing, Perch shows a red dot in the menu bar and opens Setup at launch.
+Click Perch in the Dock to return to an open Setup window.
 
 - **Accessibility**: identifying the window you’re using, the shortcut, the
   title bar buttons, scrolling, and bringing windows forward.
@@ -129,6 +130,19 @@ icon shows a red dot until both are granted.
   nothing is kept.
 
 ## Troubleshooting
+
+**Screen Recording is on, but Perch still asks for access.** This can happen
+after switching between the download and the App Store edition.
+
+1. Choose **Finish Setting Up** in the Perch menu, then **Troubleshoot…**.
+   Restart Perch once. This closes perched copies.
+2. If it still asks, use **Show in Finder** in **Troubleshoot…** to identify
+   the running copy. Open **Screen & System Audio Recording** under
+   **Privacy & Security**. Use the screen recording list, above audio only.
+3. If you can identify that copy, select it and click **−**, then click **+**
+   and add the app you found in Finder. Turn it on and choose **Quit & Reopen**
+   if asked. Leave other copies alone.
+4. Perch a window and switch apps. Check that its live copy updates.
 
 **The shortcut or buttons stopped working after a rebuild.** An ad hoc build
 can lose its Accessibility grant when you replace it. Remove Perch from the
@@ -166,6 +180,11 @@ So permissions survive rebuilds, sign with your own Developer ID in a
 LOCAL_SIGN_ID   := Developer ID Application: Your Name (TEAMID)
 LOCAL_BUNDLE_ID := com.example.Perch
 ```
+
+Both local install targets check an existing app’s signing requirements before
+replacing it. If they disagree, keep the installed copy. Use a separate
+`LOCAL_BUNDLE_ID` and `INSTALL_DIR` for development. An ad hoc signature
+can change on each build. See [permission upgrade checks](permission-upgrades.md).
 
 The download is the same code built with `PERCH_DIRECT=1`, which adds
 Sparkle for updates and the trial and licence.

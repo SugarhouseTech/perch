@@ -127,7 +127,7 @@ final class PinnedWindowTracker {
     /// System Settings thrown open on every refused pin after that, from a
     /// shortcut that works in any app.
     private func hasScreenRecording() -> Bool {
-        if CGPreflightScreenCaptureAccess() { return true }
+        if SetupWindow.isScreenRecordingGranted { return true }
         wplog("pin: Screen Recording not granted")
         onNeedsScreenRecording?()
         return false

@@ -18,7 +18,7 @@ enum SetupWindow {
 
     /// The store build never uses Accessibility, so never waits for it.
     static var isAccessibilityGranted: Bool { !Edition.current.usesAccessibility || AXIsProcessTrusted() }
-    static var isScreenRecordingGranted: Bool { CGPreflightScreenCaptureAccess() }
+    static var isScreenRecordingGranted: Bool { PerchPermissionActions.allowsCapture }
     static var isMissingPermission: Bool { !isAccessibilityGranted || !isScreenRecordingGranted }
 
     /// Whether to show the window as Perch starts: on its first run, as a
@@ -49,15 +49,21 @@ enum SetupWindow {
         JorvikWindowHelper.showOnActiveSpace(w, activate: activate)
     }
 
-    /// Quit and start again, which is when macOS applies a Screen Recording
-    /// grant made while the app was running.
+    private static var restarting = false
+
+    /// Some Screen Recording changes only take effect in a fresh process.
     static func relaunch() {
+        guard !restarting else { return }
+        restarting = true
         if Edition.current == .store {
             // A sandboxed app cannot run a shell; Launch Services starts the second copy.
             let configuration = NSWorkspace.OpenConfiguration()
             configuration.createsNewApplicationInstance = true
-            NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { _, _ in
-                DispatchQueue.main.async { NSApp.terminate(nil) }
+            NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { app, error in
+                let launched = app != nil && error == nil
+                DispatchQueue.main.async {
+                    if launched { NSApp.terminate(nil) } else { restartFailed() }
+                }
             }
             return
         }
@@ -65,8 +71,20 @@ enum SetupWindow {
         task.executableURL = URL(fileURLWithPath: "/bin/sh")
         // The path is passed as an argument, not pasted into the command.
         task.arguments = ["-c", "sleep 0.5; /usr/bin/open \"$0\"", Bundle.main.bundlePath]
-        try? task.run()
-        NSApp.terminate(nil)
+        do {
+            try task.run()
+            NSApp.terminate(nil)
+        } catch {
+            restartFailed()
+        }
+    }
+
+    private static func restartFailed() {
+        restarting = false
+        let alert = NSAlert()
+        alert.messageText = "Perch couldn’t restart"
+        alert.informativeText = "Quit Perch from its menu, then open it again from Finder."
+        alert.runModal()
     }
 }
 
@@ -75,13 +93,18 @@ private struct SetupView: View {
     let close: () -> Void
 
     @StateObject private var accessibility = JorvikPermissionWatcher.accessibility()
-    @StateObject private var screenRecording = JorvikPermissionWatcher.screenRecording()
+    @StateObject private var screenRecording = JorvikPermissionWatcher(check: { SetupWindow.isScreenRecordingGranted })
 
     // Whether each has been asked for before, on this Mac. macOS shows its own
     // prompt once; after that the only way to grant is in System Settings, so
     // the button takes the user there instead of appearing to do nothing.
     @AppStorage(PerchPermissionActions.askedAccessibilityKey) private var askedAccessibility = false
     @AppStorage(PerchPermissionActions.askedScreenRecordingKey) private var askedScreenRecording = false
+    @AppStorage(PerchPermissionActions.capturedKey) private var hasCaptured = false
+
+    @State private var showingRepair = false
+
+    private var recovering: Bool { hasCaptured && !screenRecording.isGranted }
 
     private var allGranted: Bool {
         (!Edition.current.usesAccessibility || accessibility.isGranted) && screenRecording.isGranted
@@ -95,10 +118,12 @@ private struct SetupView: View {
                     .frame(width: 56, height: 56)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(allGranted ? "Perch is ready" : "Set up Perch")
+                    Text(allGranted ? "Perch is ready" : recovering ? "Restore Screen Recording" : "Set up Perch")
                         .font(.title2.weight(.semibold))
                         .accessibilityAddTraits(.isHeader)
-                    Text("Perch keeps a window in view above your other apps. macOS asks your permission for the \(Edition.current.usesAccessibility ? "two things" : "one thing") that takes.")
+                    Text(allGranted ? "Perch a window, then switch apps to see its live copy." : recovering
+                         ? "Perch could show your windows before, but macOS is blocking access now."
+                         : "Allow access below to keep a live copy of a window on top.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -125,10 +150,10 @@ private struct SetupView: View {
                     // title bar's buttons are by looking (`TitleBarLook`).
                     : "A perched window is a live picture of the real one. Perch films only the windows you perch, while they are showing, and glances at the top of the window you’re using to place its perch button. Nothing is saved or sent anywhere.",
                 granted: screenRecording.isGranted,
-                buttonTitle: PerchPermissionActions.buttonTitle(hasAsked: askedScreenRecording),
+                buttonTitle: PerchPermissionActions.buttonTitle(hasAsked: askedScreenRecording || hasCaptured),
                 action: PerchPermissionActions.requestScreenRecording,
-                note: askedScreenRecording && !screenRecording.isGranted
-                    ? ("Already switched it on? macOS applies it when Perch restarts.", "Restart Perch", { SetupWindow.relaunch() })
+                note: !screenRecording.isGranted
+                    ? ("Already switched it on?", "Troubleshoot…", { showingRepair = true })
                     : nil
             )
             // The window is kept, not released, when closed, so without this
@@ -145,7 +170,7 @@ private struct SetupView: View {
                         .font(.callout)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text("You can come back to this from the Perch menu, or by opening Perch again.")
+                    Text("Choose Finish Setting Up from the Perch menu to return here.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -157,7 +182,50 @@ private struct SetupView: View {
         }
         .padding(24)
         .frame(width: 520)
+        .textSelection(.enabled)
+        .sheet(isPresented: $showingRepair) {
+            ScreenRecordingRepair(granted: screenRecording.isGranted)
+        }
         .onExitCommand(perform: close)
+    }
+}
+
+struct ScreenRecordingRepair: View {
+    let granted: Bool
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(granted ? "Screen Recording is allowed" : "If Screen Recording is already on")
+                .font(.title2.bold())
+            if granted {
+                Text("Perch a window and switch to another app to check that the live copy appears.")
+            } else {
+                Text("1. Restart Perch once to let macOS apply the change. This closes any perched copies.")
+                Button("Restart Perch", action: SetupWindow.relaunch)
+                Divider()
+                Text("2. Still blocked? Open Screen & System Audio Recording. If there are several copies of Perch, check which one you’re running before removing anything.")
+                Text(Bundle.main.bundleURL.path).font(.callout.monospaced())
+                HStack {
+                    Button("Show in Finder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+                    }
+                    Button("Open System Settings") {
+                        JorvikPermissionWatcher.openSettings(pane: .screenRecording)
+                    }
+                }
+                Text("3. Select this copy in the screen recording list and click −. Click + to add it again, switch it on, then choose Quit & Reopen if asked.")
+            }
+            HStack {
+                Spacer()
+                Button(granted ? "Done" : "Back") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .textSelection(.enabled)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(24)
+        .frame(width: 480)
+        .onExitCommand { dismiss() }
     }
 }
 

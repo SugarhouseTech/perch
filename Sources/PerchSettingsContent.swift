@@ -18,13 +18,15 @@ struct PerchSettingsContent: View {
     @AppStorage(BadgeSide.key) private var badgeSide: BadgeSide = .default
     @AppStorage(PerchPermissionActions.askedAccessibilityKey) private var askedAccessibility = false
     @AppStorage(PerchPermissionActions.askedScreenRecordingKey) private var askedScreenRecording = false
+    @AppStorage(PerchPermissionActions.capturedKey) private var hasCaptured = false
+    @State private var showingRepair = false
     @AppStorage(SettingsPane.key) private var pane: SettingsPane = .general
 
     /// Both kept current by JorvikKit — see `JorvikPermissionWatcher`. These two rows used
     /// to be read inline in `body`, so nothing ever caused them to re-render and granting
     /// either permission left the row still asking for it.
     @StateObject private var accessibility = JorvikPermissionWatcher.accessibility()
-    @StateObject private var screenRecording = JorvikPermissionWatcher.screenRecording()
+    @StateObject private var screenRecording = JorvikPermissionWatcher(check: { SetupWindow.isScreenRecordingGranted })
 
     /// The interaction switch says what it does on this Mac. It does less
     /// on macOS 27: a click can no longer be sent into another app's window
@@ -61,6 +63,9 @@ struct PerchSettingsContent: View {
         // for the life of the app once Settings had been opened. On the whole
         // window, not the pane showing them, which may never be opened.
         .jorvikPollsWhileVisible(accessibility, screenRecording)
+        .sheet(isPresented: $showingRepair) {
+            ScreenRecordingRepair(granted: screenRecording.isGranted)
+        }
     }
 
     private var panes: some View {
@@ -183,8 +188,11 @@ struct PerchSettingsContent: View {
             PermissionRow(title: "Screen Recording",
                           help: "Perch needs to see window contents to keep it on top.",
                           granted: screenRecording.isGranted) {
-                Button(PerchPermissionActions.buttonTitle(hasAsked: askedScreenRecording),
-                       action: PerchPermissionActions.requestScreenRecording)
+                VStack(alignment: .trailing) {
+                    Button(PerchPermissionActions.buttonTitle(hasAsked: askedScreenRecording || hasCaptured),
+                           action: PerchPermissionActions.requestScreenRecording)
+                    Button("Troubleshoot…") { showingRepair = true }
+                }
             }
         }
     }

@@ -233,6 +233,18 @@ private func showingPin() -> L {
         #expect(life.handle(.streamFailed) == [])
     }
 
+    @Test func aStreamRefusalUsesTheExistingDenialPathOnceAndStopsRetries() {
+        var life = showingPin()
+        #expect(life.handle(.captureDenied) == [.reportDenied])
+        #expect(life.denied)
+        #expect(!life.streamRunning)
+        #expect(life.captureState == .stopped)
+        #expect(life.handle(.captureDenied) == [])
+        #expect(life.handle(.streamFailed) == [])
+        #expect(life.handle(.retryFired) == [])
+        #expect(life.handle(.revive(force: true, now: 10, onScreen: true, hidden: false)) == [])
+    }
+
     @Test func aRemovedPinStopsEverythingAndHearsNothingMore() {
         var life = showingPin()
         _ = life.handle(.sentBehind)
@@ -304,6 +316,7 @@ private func showingPin() -> L {
         if w.retriesPending > 0 { late.append(.retryFired) }
         if w.behindPending || Int.random(in: 0..<30, using: &rng) == 0 { late.append(.behindGraceElapsed) }
         if w.streamRunning, Int.random(in: 0..<5, using: &rng) == 0 { late.append(.streamFailed) }
+        if Int.random(in: 0..<100, using: &rng) == 0 { late.append(.captureDenied) }
         if w.awaitingFadeIn { late.append(.fadedIn) }
         if !late.isEmpty, Bool.random(using: &rng) { return late.randomElement(using: &rng)! }
 
@@ -327,6 +340,9 @@ private func showingPin() -> L {
             guard w.lookupsInFlight > 0 else { return }
             w.lookupsInFlight -= 1
             if case .resolveFailed(true) = event { w.denied = true }
+        case .captureDenied:
+            w.denied = true
+            w.streamRunning = false
         case .retryFired:
             guard w.retriesPending > 0 else { return }
             w.retriesPending -= 1
@@ -418,6 +434,7 @@ private func showingPin() -> L {
         .resolved(found: false),
         .resolveFailed(denied: false),
         .resolveFailed(denied: true),
+        .captureDenied,
         .streamFailed,
         .retryFired,
         .streamSetupFailed,

@@ -2,6 +2,12 @@ import AppKit
 import CoreMedia
 import ScreenCaptureKit
 
+nonisolated func isScreenCaptureUserDeclined(_ error: any Error) -> Bool {
+    let nsError = error as NSError
+    return nsError.domain == SCStreamErrorDomain
+        && nsError.code == SCStreamError.Code.userDeclined.rawValue
+}
+
 /// A floating panel that mirrors a foreign window's content via a live
 /// ScreenCaptureKit stream. Acts as a live "picture-in-picture" view that
 /// stays on top of all windows.
@@ -41,6 +47,7 @@ class WindowOverlay: NSPanel {
     private let captureRetryButton = NSButton(title: "Retry", target: nil, action: nil)
     private var scWindow: SCWindow?
     private var stream: SCStream?
+    private var streamGeneration: UInt64 = 0
     private let sampleQueue = DispatchQueue(label: "tech.sugarhouse.Perch.frames")
     /// Retains the pixel buffer whose IOSurface the layer currently displays,
     /// so ScreenCaptureKit can't recycle it out from under the layer.
@@ -50,6 +57,7 @@ class WindowOverlay: NSPanel {
     private var captureStatusTiming = CaptureStatusTiming()
     private var firstFrameDeadline: Timer?
     private var preShowDeadline: Timer?
+    private var preShowCaptureID: UInt64 = 0
     /// The part of the window the running stream was configured for, so a
     /// resize or a new crop can tell whether the stream needs reconfiguring.
     private var lastStreamGeometry: CGRect = .zero
@@ -442,7 +450,7 @@ class WindowOverlay: NSPanel {
         Task { @MainActor in
             // A retry may outlive the grant checked when the window was perched.
             guard !isRemoved else { return }
-            guard CGPreflightScreenCaptureAccess() else {
+            guard SetupWindow.isScreenRecordingGranted else {
                 send(.resolveFailed(denied: true))
                 return
             }
@@ -468,8 +476,7 @@ class WindowOverlay: NSPanel {
                 }
             case .failure(let error):
                 wplog("overlay: SCShareableContent error: \(error)")
-                let denied = (error as NSError).code == SCStreamError.Code.userDeclined.rawValue
-                self.send(.resolveFailed(denied: denied))
+                self.send(.resolveFailed(denied: isScreenCaptureUserDeclined(error)))
             }
         }
     }
@@ -990,11 +997,18 @@ class WindowOverlay: NSPanel {
     }
 
     private func beginPreShowCapture(_ scWindow: SCWindow) {
+        guard !isRemoved else { return }
+        guard SetupWindow.isScreenRecordingGranted else {
+            send(.captureDenied)
+            return
+        }
         isPreparingFirstShow = true
+        preShowCaptureID &+= 1
+        let captureID = preShowCaptureID
         syncFrameWithTarget()
         preShowDeadline?.invalidate()
         preShowDeadline = Timer.onMain(every: 1, repeats: false) { [weak self] in
-            self?.finishPreShowCapture(image: nil)
+            self?.finishPreShowCapture(image: nil, captureID: captureID)
         }
         let filter = SCContentFilter(desktopIndependentWindow: scWindow)
         let config = makeStreamConfig(pixelScale: CGFloat(filter.pointPixelScale))
@@ -1002,20 +1016,29 @@ class WindowOverlay: NSPanel {
         Task { @MainActor [weak self] in
             do {
                 let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-                self?.finishPreShowCapture(image: image)
+                self?.finishPreShowCapture(image: image, captureID: captureID)
             } catch {
                 wplog("overlay: pre-show capture failed wid=\(windowID): \(error)")
-                self?.finishPreShowCapture(image: nil)
+                self?.finishPreShowCapture(image: nil, captureID: captureID,
+                                           denied: isScreenCaptureUserDeclined(error))
             }
         }
     }
 
-    private func finishPreShowCapture(image: CGImage?) {
+    private func finishPreShowCapture(image: CGImage?, captureID: UInt64, denied: Bool = false) {
+        guard !isRemoved, preShowCaptureID == captureID else { return }
+        if denied {
+            isPreparingFirstShow = false
+            preShowDeadline?.invalidate()
+            preShowDeadline = nil
+            send(.captureDenied)
+            return
+        }
         guard isPreparingFirstShow else { return }
         isPreparingFirstShow = false
         preShowDeadline?.invalidate()
         preShowDeadline = nil
-        guard !isRemoved, !isVisible else { return }
+        guard !isVisible else { return }
         firstShowWasPrepared = true
         // A late one-shot screenshot must not replace a live stream frame.
         if let image, life.captureState != .live {
@@ -1067,6 +1090,11 @@ class WindowOverlay: NSPanel {
     /// Create and start a stream for the window. Only ever on the
     /// lifecycle's word, which knows none is running and the window is known.
     private func startStream() {
+        guard !isRemoved else { return }
+        guard SetupWindow.isScreenRecordingGranted else {
+            send(.captureDenied)
+            return
+        }
         // One stream at a time. The lifecycle never asks for a second; if it
         // somehow did, the one running stays and it stays counted as running.
         guard stream == nil else { return }
@@ -1093,6 +1121,7 @@ class WindowOverlay: NSPanel {
             return
         }
         stream = newStream
+        streamGeneration &+= 1
         wplog("overlay: stream starting wid=\(targetWindowID) maxFPS=\(Self.captureRate)")
         firstFrameDeadline?.invalidate()
         firstFrameDeadline = Timer.onMain(every: 8, repeats: false) { [weak self] in
@@ -1110,7 +1139,11 @@ class WindowOverlay: NSPanel {
                 wplog("overlay: startCapture failed wid=\(self?.targetWindowID ?? 0): \(error)")
                 guard let self, self.stream === newStream else { return }
                 self.stream = nil
-                self.send(.streamFailed)
+                if isScreenCaptureUserDeclined(error) {
+                    self.send(.captureDenied)
+                } else {
+                    self.send(.streamFailed)
+                }
             }
         }
     }
@@ -1122,9 +1155,15 @@ class WindowOverlay: NSPanel {
         reconfigureTimer = nil
         guard let stream = stream else { return }
         self.stream = nil
-        Task {
+        streamGeneration &+= 1
+        let stoppedGeneration = streamGeneration
+        Task { [weak self] in
             do { try await stream.stopCapture() } catch {
                 wplog("overlay: stopCapture error: \(error)")
+                guard isScreenCaptureUserDeclined(error), let self,
+                      self.stream == nil, self.streamGeneration == stoppedGeneration,
+                      !self.isRemoved else { return }
+                self.send(.captureDenied)
             }
         }
     }
@@ -1382,6 +1421,7 @@ extension WindowOverlay: SCStreamOutput, SCStreamDelegate {
         guard firstFrameDeadline != nil else { return }
         firstFrameDeadline?.invalidate()
         firstFrameDeadline = nil
+        PerchPermissionActions.recordSuccessfulCapture()
         send(.frameReceived)
     }
 
@@ -1395,7 +1435,11 @@ extension WindowOverlay: SCStreamOutput, SCStreamDelegate {
             self.stream = nil
             // Window may have closed (tracker will prune it), or capture broke
             // (display reconfigure) — retry while we're still pinned-visible.
-            self.send(.streamFailed)
+            if isScreenCaptureUserDeclined(error) {
+                self.send(.captureDenied)
+            } else {
+                self.send(.streamFailed)
+            }
         }
     }
 }

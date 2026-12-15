@@ -42,8 +42,10 @@ endif
 INSTALL_DIR      ?= /Applications
 LSREGISTER       := /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 PLISTBUDDY       := /usr/libexec/PlistBuddy
+SIGNATURE_APP_A  ?= $(LOCAL_APP)
+SIGNATURE_APP_B  ?= $(INSTALL_DIR)/$(PRODUCT_NAME)
 
-.PHONY: app install run test test-all release-check clean mas-test mas-check mas-app mas-run mas-install mas-pkg
+.PHONY: app install run test test-all release-check clean mas-test mas-check mas-app mas-run mas-install mas-pkg signature-check
 
 # Unit tests: the logic, with no windows, permissions or screen capture.
 # Swift Testing runs them in parallel; the older XCTest suites run alongside.
@@ -63,7 +65,11 @@ app:
 	codesign --verify --strict "$(LOCAL_APP)" && \
 	echo "Built $(LOCAL_APP)"
 
+signature-check:
+	@scripts/check-designated-requirements.sh "$(SIGNATURE_APP_A)" "$(SIGNATURE_APP_B)"
+
 install: app
+	@scripts/check-designated-requirements.sh --allow-missing "$(LOCAL_APP)" "$(INSTALL_DIR)/$(PRODUCT_NAME)"
 	mkdir -p "$(INSTALL_DIR)" && \
 	rm -rf "$(INSTALL_DIR)/$(PRODUCT_NAME)" && \
 	ditto "$(LOCAL_APP)" "$(INSTALL_DIR)/$(PRODUCT_NAME)" && \
@@ -177,7 +183,8 @@ mas-run: mas-app
 # Installed like the full app, and the build folder's copy unregistered, so
 # Spotlight and System Settings know only the one in /Applications.
 mas-install: mas-app
-	pkill -f "/$(MAS_LOCAL_NAME).app/Contents/MacOS/" && sleep 1 || true; \
+	@scripts/check-designated-requirements.sh --allow-missing "$(MAS_LOCAL_APP)" "$(INSTALL_DIR)/$(MAS_LOCAL_NAME).app"
+	pkill -fx "$(INSTALL_DIR)/$(MAS_LOCAL_NAME)\.app/Contents/MacOS/$(BUNDLE_NAME)" && sleep 1 || true; \
 	rm -rf "$(INSTALL_DIR)/$(MAS_LOCAL_NAME).app" && \
 	ditto "$(MAS_LOCAL_APP)" "$(INSTALL_DIR)/$(MAS_LOCAL_NAME).app" && \
 	( $(LSREGISTER) -u "$(CURDIR)/$(MAS_LOCAL_APP)" >/dev/null 2>&1 || true ) && \
