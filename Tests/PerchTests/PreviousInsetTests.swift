@@ -143,4 +143,29 @@ import Testing
                                      previous: BadgeSpot(right: 500, top: 15), at: 0)
         #expect(kept.isWorthKeeping)
     }
+
+    @Test func aChangingTitleCannotRestartEveryAccessibilityRetry() {
+        typealias Finder = TitleBarSlotFinder
+        let size = CGSize(width: 800, height: 400)
+        var entry: Finder.Entry?
+        var measures = 0
+        // A perched window in its own app gets a pass every half second.
+        // Its title changes on every pass and its app never names a control.
+        for tick in 0..<120 {
+            let now = Double(tick) / 2
+            let title = "Progress \(tick)"
+            entry?.see(size, title: title, at: now)
+            guard Finder.shouldMeasure(entry, now: now, dragging: false) else { continue }
+            let probe = Finder.nextProbe(after: entry, size: size, title: title)
+            #expect(probe.earlier == nil)
+            entry = Finder.Entry(size: size, right: 600, sure: false, tries: probe.tries, at: now)
+            entry?.named(title, at: now)
+            measures += 1
+        }
+        #expect(measures == Finder.maxTries, "Measured \(measures) times in 120 passes")
+        // A stable new title still gets a fresh search once it has settled.
+        entry?.see(size, title: "Done", at: 60)
+        #expect(Finder.shouldMeasure(entry, now: 61, dragging: false))
+        #expect(Finder.nextProbe(after: entry, size: size, title: "Done").tries == 1)
+    }
 }

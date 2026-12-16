@@ -609,6 +609,16 @@ final class TitleBarSlotFinder {
         entry.grew ? maxTriesWhileGrowing : maxTries
     }
 
+    /// A changing title invalidates the old controls, but must not keep
+    /// resetting an unfinished search to its first try. Once the search
+    /// ends, a title that settles can start a new one through titleDue.
+    nonisolated static func nextProbe(after old: Entry?, size: CGSize, title: String?) -> (earlier: Entry?, tries: Int) {
+        guard let old, old.size == size, old.tries > 0, !old.sure, old.tries < triesAllowed(old) else {
+            return (nil, 1)
+        }
+        return (old.title == title ? old : nil, old.tries + 1)
+    }
+
     /// What a fresh answer adds to the earlier ones at the same size.
     ///
     /// An app that names a control the first time it is asked has its tree
@@ -972,11 +982,7 @@ final class TitleBarSlotFinder {
             guard let old else { return nil }
             entry = old
         } else if measureNow {
-            // Further tries at the same size and title add to what the earlier
-            // ones found; a new title is a fresh start.
-            let previous = old.flatMap { $0.size == frame.size && $0.title == title ? $0 : nil }
-            let earlier = previous.flatMap { $0.tries > 0 ? $0 : nil }
-            let tries = (earlier?.tries ?? 0) + 1
+            let (earlier, tries) = Self.nextProbe(after: old, size: frame.size, title: title)
             let (right, top, besideTop, leftClear, found, failed, topFound, toolbarGap, retained) = measure(
                 pid: pid, windowID: windowID, frame: frame, side: side,
                 known: earlier?.known ?? [], lastButtons: old.flatMap { $0.topFound ? ($0.top, $0.leftClear) : nil },
