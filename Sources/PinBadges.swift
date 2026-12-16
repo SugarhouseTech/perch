@@ -31,7 +31,16 @@ final class PinBadgeController {
 
     private var pinnedBadges: [UInt32: BadgePanel] = [:]
     private let focusedBadge = BadgePanel(pinned: false)
-    private var focusedWindow: ForeignWindow?
+    private var focusedWindow: ForeignWindow? {
+        didSet {
+            if focusedWindow == nil {
+                focusedElement = nil
+                prompt = FocusedPrompt()
+            }
+        }
+    }
+    private var focusedElement: AXUIElement?
+    private var prompt = FocusedPrompt()
     /// Keeps badges off the window's own title-bar buttons.
     private let slots = TitleBarSlotFinder()
     /// Apps whose windows get a badge only once pinned: see `BadgeOffsets`.
@@ -295,8 +304,9 @@ final class PinBadgeController {
             return
         }
         switch Self.focusedForeignWindow() {
-        case .window(let window):
+        case .window(let window, let element):
             focusedWindow = window
+            focusedElement = element
         case .noWindow:
             focusedWindow = nil
         case .noAnswer(let pid, let error):
@@ -445,6 +455,19 @@ final class PinBadgeController {
         }
     }
 
+    private func isPrompt(_ window: ForeignWindow) -> Bool {
+        if FocusedPrompt.isPromptHelper(slots.bundleID(of: window.ownerPID)) { return true }
+        // The store build has no Accessibility element. Never guess from
+        // a window's title, size or lack of traffic lights.
+        guard let element = focusedElement else { return false }
+        return prompt.isAlert(pid: window.ownerPID, id: window.windowID) {
+            guard AXUIElementSetMessagingTimeout(element, 0.05) == .success else { return nil }
+            var value: AnyObject?
+            guard AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &value) == .success else { return nil }
+            return value as? String
+        }
+    }
+
     private func updateFocusedBadge() {
         guard Self.showsFocused, let fw = focusedWindow, !tracker.isPinned(windowID: fw.windowID),
               onlyWhenPinned.isEmpty || !onlyWhenPinned.contains(slots.bundleID(of: fw.ownerPID)),
@@ -454,7 +477,8 @@ final class PinBadgeController {
               // A window filling a whole display is full screen: a film, a
               // presentation, a game. There is no title bar for the badge to
               // sit in there, only the corner of the content.
-              !NSScreen.screens.contains(where: { $0.frame == frame }) else {
+              !NSScreen.screens.contains(where: { $0.frame == frame }),
+              !isPrompt(fw) else {
             if focusedBadge.isVisible {
                 wplog("badge: hiding focused button (\(focusedWindow.map { "wid=\($0.windowID)" } ?? "no focused window"))")
             }
@@ -561,7 +585,7 @@ final class PinBadgeController {
     /// The focused window of the frontmost app, if it is an ordinary window of
     /// another app.
     private enum FocusedLookup {
-        case window(ForeignWindow)
+        case window(ForeignWindow, AXUIElement?)
         /// No ordinary window of another app has focus.
         case noWindow
         /// The app did not answer: it was busy, or failed the question.
@@ -572,7 +596,7 @@ final class PinBadgeController {
         guard let app = NSWorkspace.shared.frontmostApplication,
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return .noWindow }
         guard Edition.current.usesAccessibility else {
-            return WindowDetector.focusedWindow(of: app).map(FocusedLookup.window) ?? .noWindow
+            return WindowDetector.focusedWindow(of: app).map { .window($0, nil) } ?? .noWindow
         }
         let axApp = AXUIElementCreateApplication(app.processIdentifier)
         // Several times a second, on the main thread: never wait long on a slow app.
@@ -590,7 +614,7 @@ final class PinBadgeController {
         WindowSurvey.record(window, windowID: wid, app: app)
         guard let wid else { return .noWindow }
         return .window(ForeignWindow(windowID: wid, ownerPID: app.processIdentifier,
-                                     ownerName: app.localizedName ?? "", windowTitle: ""))
+                                     ownerName: app.localizedName ?? "", windowTitle: ""), window)
     }
 
     /// A window's frame in AppKit coordinates, if it is an ordinary on-screen window.

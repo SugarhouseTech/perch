@@ -149,6 +149,29 @@ nonisolated struct SlotRetrySchedule {
     }
 }
 
+/// Only the offer to perch disappears. A dialog or sheet can be useful
+/// to keep in sight, so require a dedicated prompt helper or an alert.
+nonisolated struct FocusedPrompt {
+    private var last: (pid: Int32, id: UInt32, alert: Bool)?
+
+    static func isPromptHelper(_ bundleID: String) -> Bool {
+        switch bundleID {
+        case "com.apple.SecurityAgent", "com.apple.accessibility.universalAccessAuthWarn",
+             "com.apple.UserNotificationCenter": true
+        default: false
+        }
+    }
+
+    /// A move or resize can report the same window many times. Even a
+    /// missing subrole is an answer for the duration of this focus.
+    mutating func isAlert(pid: Int32, id: UInt32, subrole: () -> String?) -> Bool {
+        if let last, last.pid == pid, last.id == id { return last.alert }
+        let alert = subrole() == "AXModalAlert"
+        last = (pid, id, alert)
+        return alert
+    }
+}
+
 nonisolated enum BadgePlacement {
 
     /// The floating pin shows the window scaled to its own size, so a spot

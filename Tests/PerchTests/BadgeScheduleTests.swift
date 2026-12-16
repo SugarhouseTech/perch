@@ -5,6 +5,40 @@ import Foundation
 // Time is always passed in. Where an exact boundary matters the times start at
 // 0, so the arithmetic is exact: 100.05 - 100 is a hair under 0.05.
 
+@Suite struct FocusedPromptTests {
+    @Test(arguments: ["com.apple.SecurityAgent", "com.apple.accessibility.universalAccessAuthWarn",
+                      "com.apple.UserNotificationCenter"])
+    func dedicatedHelpersAreRecognizedWithoutAccessibility(id: String) {
+        #expect(FocusedPrompt.isPromptHelper(id))
+    }
+
+    @Test(arguments: ["", "SecurityAgent", "com.apple.systempreferences", "com.apple.finder",
+                      "com.apple.appkit.xpc.openAndSavePanelService", "com.apple.coreservices.uiagent"])
+    func ordinaryAppsAndPanelHostsKeepTheirButtons(id: String) {
+        #expect(!FocusedPrompt.isPromptHelper(id))
+    }
+
+    @Test(arguments: [nil, "AXStandardWindow", "AXDialog", "AXSystemDialog", "AXFloatingWindow", "AXSheet"] as [String?])
+    func ordinaryOrUnknownWindowsStayAvailable(subrole: String?) {
+        var prompt = FocusedPrompt()
+        var reads = 0
+        for _ in 0..<100 {
+            let hidden = prompt.isAlert(pid: 10, id: 1) { reads += 1; return subrole }
+            #expect(!hidden)
+        }
+        #expect(reads == 1)
+    }
+
+    @Test func alertDoesNotHideAnotherWindowOrProcess() {
+        var prompt = FocusedPrompt()
+        let alert = prompt.isAlert(pid: 10, id: 1) { "AXModalAlert" }
+        let same = prompt.isAlert(pid: 10, id: 1) { Issue.record("Asked again"); return nil }
+        let otherWindow = prompt.isAlert(pid: 10, id: 2) { "AXDialog" }
+        let otherApp = prompt.isAlert(pid: 11, id: 2) { "AXModalAlert" }
+        #expect(alert && same && !otherWindow && otherApp)
+    }
+}
+
 // MARK: - Table-driven cases
 
 @Suite struct BadgeScheduleCoalescingTests {
