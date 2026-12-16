@@ -174,6 +174,13 @@ nonisolated enum BadgeOffsets {
         set(starting(for: bundleID, automatic: lastAutomatic[bundleID]), for: bundleID)
     }
 
+    /// Add an app with automatic placement from the current global side,
+    /// unless a rule was added after the menu opened.
+    static func addApp(_ bundleID: String, currentSide: BadgeSide, in defaults: UserDefaults = .standard) {
+        guard !settingsSnapshot(in: defaults).configuredApps.contains(bundleID) else { return }
+        placeAutomatically(at: currentSide, for: bundleID, in: defaults)
+    }
+
     /// The end of the title bar an app's automatic placement looks at first:
     /// its own, or failing that the one chosen for every app.
     static func side(for bundleID: String, sides: [String: BadgeSide], everyApp: BadgeSide) -> BadgeSide {

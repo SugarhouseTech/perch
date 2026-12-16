@@ -177,6 +177,51 @@ private func across(_ percent: Double, top: Double? = nil) -> BadgePosition {
         }
     }
 
+    @Test(arguments: [BadgeSide.left, .right])
+    func addingAnAppUsesAutomaticPlacementAndKeepsOtherRules(currentSide: BadgeSide) {
+        withDefaults { defaults in
+            BadgeOffsets.set(left(70), for: "other", in: defaults)
+            BadgeOffsets.setIgnored(true, for: "another", in: defaults)
+            defaults.set(currentSide.rawValue, forKey: BadgeSide.key)
+
+            BadgeOffsets.addApp("new", currentSide: BadgeSide.stored(in: defaults), in: defaults)
+
+            #expect(BadgeOffsets.all(in: defaults)["new"] == nil)
+            #expect(BadgeOffsets.sides(in: defaults)["new"] == currentSide)
+            #expect(BadgeOffsets.all(in: defaults)["other"] == left(70))
+            #expect(BadgeOffsets.ignored(in: defaults) == ["another"])
+
+            let laterGlobalSide: BadgeSide = currentSide == .left ? .right : .left
+            defaults.set(laterGlobalSide.rawValue, forKey: BadgeSide.key)
+            #expect(BadgeOffsets.placement(for: "new", offsets: BadgeOffsets.all(in: defaults),
+                                           sides: BadgeOffsets.sides(in: defaults),
+                                           everyApp: BadgeSide.stored(in: defaults)) == .automatic(currentSide))
+        }
+    }
+
+    @Test func addingAnAppDoesNotReplaceARuleAddedAfterTheMenuOpened() {
+        withDefaults { defaults in
+            BadgeOffsets.setSide(.left, for: "new", in: defaults)
+
+            BadgeOffsets.addApp("new", currentSide: .right, in: defaults)
+
+            #expect(BadgeOffsets.all(in: defaults)["new"] == nil)
+            #expect(BadgeOffsets.sides(in: defaults)["new"] == .left)
+        }
+    }
+
+    @Test func addingARemovedBuiltInDoesNotRestoreItsFixedPosition() {
+        withDefaults { defaults in
+            let id = "com.hnc.Discord"
+            BadgeOffsets.remove(id, in: defaults)
+
+            BadgeOffsets.addApp(id, currentSide: .right, in: defaults)
+
+            #expect(BadgeOffsets.all(in: defaults)[id] == nil)
+            #expect(BadgeOffsets.sides(in: defaults)[id] == .right)
+        }
+    }
+
     @Test(arguments: [
         // A position wins; otherwise the app's own side, then every app's.
         (true, BadgeSide?.none, ButtonPlacement.custom),

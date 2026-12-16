@@ -197,7 +197,7 @@ struct BadgeOffsetSettings: View {
             ForEach(candidates, id: \.processIdentifier) { running in
                 Button {
                     guard let id = running.bundleIdentifier else { return }
-                    if settings.offsets[id] == nil { BadgeOffsets.setStartingPosition(for: id) }
+                    BadgeOffsets.addApp(id, currentSide: everyAppSide)
                     reload()
                 } label: {
                     Label {

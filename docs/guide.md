@@ -99,8 +99,10 @@ remembers the pane you last used.
   too narrow for the position gets the usual placement until it is wide
   enough again. Discord and Obsidian are set up already.
 - **Show the button only when window is perched**.
-- Choose **Add an App** to pick a running app. Click the minus button beside
-  its name to forget its settings.
+- Choose **Add an App** to pick a running app. Perch places the button
+  automatically and remembers the side selected in **Behavior** for that app,
+  even if you change the default later. Click the minus button beside its
+  name to forget its settings.
 
 ### License & Updates (direct download only)
 
