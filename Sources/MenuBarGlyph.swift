@@ -3,7 +3,12 @@ import AppKit
 /// Keep both appearances ready so AppKit can draw the title bar artwork
 /// against the menu bar's current background without touching the cache.
 nonisolated struct MenuBarGlyph: Sendable {
-    static let size = NSSize(width: 18, height: 18)
+    // The 22-point artwork already has a clear edge. The optional oval
+    // reserves two more points of the standard menu bar's height.
+    static func size(inPill: Bool) -> NSSize {
+        let side: CGFloat = inPill ? 20 : 22
+        return NSSize(width: side, height: side)
+    }
 
     let light: NSImage
     let dark: NSImage
@@ -11,7 +16,7 @@ nonisolated struct MenuBarGlyph: Sendable {
     @MainActor static func robin(perched: Bool) -> Self {
         // Keep the menu accessible even in a bare build without resources.
         let light = BadgeArtwork.image(perched: perched, dark: false, color: true)
-            ?? NSApplication.shared.applicationIconImage ?? NSImage(size: size)
+            ?? NSApplication.shared.applicationIconImage ?? NSImage(size: size(inPill: false))
         let dark = BadgeArtwork.image(perched: perched, dark: true, color: true) ?? light
         return Self(light: light, dark: dark)
     }

@@ -257,7 +257,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let robin = MenuBarGlyph.robin(perched: hasPinned)
         let image = JorvikMenuBarPill.icon(
             drawGlyph: { @Sendable rect, _ in robin.draw(in: rect, warning: warning) },
-            glyphSize: MenuBarGlyph.size
+            glyphSize: MenuBarGlyph.size(inPill: JorvikMenuBarPill.isEnabled)
         )
         // Template tinting would turn the entire disc into a solid circle.
         image.isTemplate = false

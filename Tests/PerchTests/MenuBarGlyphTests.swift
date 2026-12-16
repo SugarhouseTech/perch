@@ -15,36 +15,47 @@ import Testing
         return image
     }
 
-    private func render(scale: Int, draw: (NSRect) -> Void) throws -> NSBitmapImageRep {
-        // Offset the icon as it is inside the optional menu bar oval.
-        let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 30 * scale,
-            pixelsHigh: 22 * scale, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+    private func render(scale: Int, inPill: Bool, draw: (NSRect) -> Void) throws -> NSBitmapImageRep {
+        // The oval is capped at 20 points high on a standard menu bar.
+        let canvas = inPill ? NSSize(width: 32, height: 20) : NSSize(width: 22, height: 22)
+        let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(canvas.width) * scale,
+            pixelsHigh: Int(canvas.height) * scale, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
             isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
-        rep.size = NSSize(width: 30, height: 22)
+        rep.size = canvas
         let previous = NSGraphicsContext.current
         defer { NSGraphicsContext.current = previous }
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-        draw(NSRect(origin: NSPoint(x: 6, y: 2), size: MenuBarGlyph.size))
+        draw(NSRect(origin: NSPoint(x: inPill ? 6 : 0, y: 0), size: MenuBarGlyph.size(inPill: inPill)))
         return rep
     }
 
     @Test(arguments: ["BadgeFlying", "BadgePerched"], [1, 2])
     func statusIconUsesTheTitleBarArtwork(name: String, scale: Int) throws {
         let bird = try artwork(name, scale: scale)
+        #expect(MenuBarGlyph.size(inPill: false) == bird.size)
+        #expect(MenuBarGlyph.size(inPill: true) == NSSize(width: 20, height: 20))
+        for inPill in [false, true] {
+            try checkArtwork(bird, scale: scale, inPill: inPill)
+        }
+    }
+
+    private func checkArtwork(_ bird: NSImage, scale: Int, inPill: Bool) throws {
         let glyph = MenuBarGlyph(light: bird, dark: bird)
-        let plain = try render(scale: scale) { glyph.draw(in: $0, warning: false) }
-        let expected = try render(scale: scale) { rect in
+        let inset = inPill ? 6 : 0
+        let plain = try render(scale: scale, inPill: inPill) { glyph.draw(in: $0, warning: false) }
+        let expected = try render(scale: scale, inPill: inPill) { rect in
             bird.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1,
                       respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
         }
-        #expect(plain.colorAt(x: 15 * scale, y: 11 * scale)?.alphaComponent == 1)
-        #expect(plain.colorAt(x: 2 * scale, y: 11 * scale)?.alphaComponent == 0)
+        #expect(plain.colorAt(x: (inset + 10) * scale, y: 10 * scale)?.alphaComponent == 1)
+        #expect(plain.colorAt(x: 0, y: 0)?.alphaComponent == 0)
         let pixels = try #require(expected.tiffRepresentation)
         #expect(plain.tiffRepresentation == pixels)
 
-        let warning = try render(scale: scale) { glyph.draw(in: $0, warning: true) }
-        let dot = try #require(warning.colorAt(x: 9 * scale, y: 5 * scale)?.usingColorSpace(.sRGB))
+        let warning = try render(scale: scale, inPill: inPill) { glyph.draw(in: $0, warning: true) }
+        let dot = try #require(warning.colorAt(x: (inset + 3) * scale, y: 3 * scale)?.usingColorSpace(.sRGB))
         #expect(dot.redComponent > 0.8 && dot.greenComponent < 0.5)
-        #expect(warning.colorAt(x: 19 * scale, y: 10 * scale) == plain.colorAt(x: 19 * scale, y: 10 * scale))
+        let face = (inset + 14) * scale
+        #expect(warning.colorAt(x: face, y: 10 * scale) == plain.colorAt(x: face, y: 10 * scale))
     }
 }

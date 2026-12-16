@@ -12,11 +12,11 @@ a window is perched.
 
 ## The menu bar
 
-`MenuBarGlyph` draws the same color artwork at 18 points in the menu bar
-and 16 points beside the Perch and Unperch commands. It picks the light or
-dark appearance at draw time. The menu keeps its color when title bar
-buttons fade or turn gray. Keep the images full color in AppKit. Template
-tinting would fill the entire disc.
+`MenuBarGlyph` draws the artwork at its native 22 points in the menu bar,
+20 points inside the optional gray oval and 16 points beside the Perch
+and Unperch commands. It picks the light or dark appearance at draw time.
+The menu keeps its color when title bar buttons fade or turn gray. Keep
+the images full color in AppKit. Template tinting would fill the entire disc.
 
 Run `scripts/glyph-preview.sh` for `.build/glyph-preview/glyphs.png` and
 `glyphs@2x.png`. Each row shows both poses enlarged, then the title bar

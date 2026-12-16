@@ -23,6 +23,7 @@ for name in ["BadgeFlying", "BadgePerched"] {
 
 let flying = MenuBarGlyph.robin(perched: false)
 let perched = MenuBarGlyph.robin(perched: true)
+let statusSide = MenuBarGlyph.size(inPill: false).width
 let out = URL(fileURLWithPath: CommandLine.arguments[1])
 let size = NSSize(width: 368, height: 146)
 for scale in [1, 2] {
@@ -41,10 +42,10 @@ for scale in [1, 2] {
                 let x = 12 + CGFloat(index) * 60
                 robin.draw(in: NSRect(x: x, y: y + 10, width: 54, height: 54), warning: false)
                 // Title bar, menu bar, permission warning, and menu item.
-                for (column, side) in [22, 18, 18, 16].enumerated() {
-                    let left = 155 + CGFloat(column) * 56 - CGFloat(side) / 2
-                    let bottom = y + 51 - CGFloat(index) * 30 - CGFloat(side) / 2
-                    robin.draw(in: NSRect(x: left, y: bottom, width: CGFloat(side), height: CGFloat(side)),
+                for (column, side) in [22, statusSide, statusSide, 16].enumerated() {
+                    let left = 155 + CGFloat(column) * 56 - side / 2
+                    let bottom = y + 51 - CGFloat(index) * 30 - side / 2
+                    robin.draw(in: NSRect(x: left, y: bottom, width: side, height: side),
                                warning: column == 2)
                 }
             }
