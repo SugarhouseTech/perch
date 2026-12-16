@@ -230,7 +230,7 @@ private struct DrawnBar {
             let keep = old?.isWorthKeeping ?? false
             return Finder.lookedEntry(bar.pixels, size: size, prefer: .left, badge: side,
                                       previous: keep ? old?.spot(fixed: nil, width: 600, side: side) : nil,
-                                      line: old.flatMap { $0.topFound ? $0.top : nil },
+                                      line: old?.lineForNextLook,
                                       looks: Finder.looks(after: old), at: now)
         }
         // At first a placeholder title and the lights in a plain title bar's
@@ -267,6 +267,23 @@ private struct DrawnBar {
             looks += 1
         }
         #expect(looks == Finder.maxLooks)
+    }
+
+    @Test(arguments: [false, true])
+    func aMovedToolbarIsRecognizedAfterItsButtonsWereHiddenOrTimedOut(timeout: Bool) throws {
+        typealias Finder = TitleBarSlotFinder
+        let original = entry(DrawnBar(lightsMidY: 16))
+        let size = original.size
+        let spot = try #require(original.spot(fixed: nil, width: size.width, side: side))
+        let missing = timeout
+            ? Finder.failedLook(size: size, end: .left, badge: side, probing: true, previous: spot, at: 1)
+            : Finder.lookedEntry(DrawnBar(lightsMidY: nil).pixels, size: size, prefer: .left,
+                                 badge: side, previous: spot, line: original.top, at: 1)
+        let kept = try #require(missing.spot(fixed: nil, width: size.width, side: side))
+        #expect(kept == spot)
+        let moved = Finder.lookedEntry(DrawnBar(lightsMidY: 26).pixels, size: size, prefer: .left,
+                                       badge: side, previous: kept, line: missing.lineForNextLook, at: 2)
+        #expect(moved.spot(fixed: nil, width: size.width, side: side)?.top == 15)
     }
 
     @Test func aSettledSpotIsNotKeptOnceTheTitleBarsLineMoves() {

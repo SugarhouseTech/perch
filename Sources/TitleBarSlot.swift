@@ -409,6 +409,14 @@ final class TitleBarSlotFinder {
             retained || (topFound && (sure || tries >= TitleBarSlotFinder.triesAllowed(self)))
         }
 
+        /// A capture can miss the traffic lights or time out while the
+        /// button stays put. Its retained height still tells the next look
+        /// where the toolbar used to be.
+        var lineForNextLook: CGFloat? {
+            if topFound { return top }
+            return retained ? (besideTop ?? top) : nil
+        }
+
         /// Where the search put the button, measured from the nearer edge.
         /// A window being resized is not asked again until it settles, and
         /// meanwhile the button keeps that distance: one beside the traffic
@@ -792,7 +800,7 @@ final class TitleBarSlotFinder {
         let prefer = preferredSide(for: key.pid)
         let old = cache[key]
         look(key, size: size, badge: badge, probing: probing, previous: keep ? shown : nil,
-             line: old.flatMap { $0.topFound ? $0.top : nil }, looks: Self.looks(after: old)) { [weak self] found in
+             line: old?.lineForNextLook, looks: Self.looks(after: old)) { [weak self] found in
             guard let self, self.looking[key] === request else { return }
             self.looking[key] = nil
             if let old = self.cache[key], old.seenSize != size || old.seenTitle != title || old.probed != probing {
