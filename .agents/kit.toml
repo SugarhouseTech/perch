@@ -21,7 +21,7 @@ forbid_text = [
   { match = '^(?!\s*#)(?:.*[;&|]\s*|\s*)(?:exec\s+)?(?:/usr/bin/)?open\s+(?!-g(?:\s|$))', paths = ["Makefile", "scripts/*.sh"], reason = "Launch in the background with open -g." },
   { match = '(?i)^\s*claude-session:|/Users/\w', allow = [".agents/kit.toml"], reason = "Public repo: no agent session links or personal home paths." },
   { match = '^\s*import XCTest\b', paths = ["Tests/*"], reason = "New tests use Swift Testing (`import Testing`, `@Suite`, `@Test`)." },
-  { match = 'UserDefaults\.standard\b', paths = ["Tests/*"], reason = "Tests never touch the real defaults: use a named suite and remove it." },
+  { match = '\bUserDefaults\s*(?:\.\s*standard\b|(?:\.\s*init)?\s*\()', paths = ["Tests/*"], reason = "Use withDefaults for private, in-memory test settings." },
   { match = '\.addObserver\(\s*forName:|Timer\.scheduledTimer\(withTimeInterval:', paths = ["Sources/*"], allow = ["Sources/MainThread.swift"], reason = "Use `observeOnMain` and `Timer.onMain` (Sources/MainThread.swift), not the closure APIs." },
   { match = '^(?!.*//).*(nonisolated\(unsafe\)|@unchecked Sendable)', paths = ["*.swift"], reason = "`nonisolated(unsafe)` and `@unchecked Sendable` need a comment saying what makes them safe.", warn = true },
   { match = '^(?!\s*//)(?!.*\bwplog\().*"[^"]*…[^"]*"', paths = ["Sources/*.swift"], reason = "An ellipsis belongs only on an item that asks for more input before it acts.", warn = true },

@@ -83,7 +83,8 @@ at login, the menu bar icon).
   `arguments:` for tables of cases, and seeded random inputs
   (`SeededGenerator`) for model tests of anything that runs on its own.
 - A test never touches real windows, Accessibility, screen capture,
-  `UserDefaults.standard` (use a named suite and remove it), or the clock.
+  persistent preferences, or the clock. Use `withDefaults` for private,
+  in-memory test settings.
   Time is a parameter: pass `now` in.
 - UI and system integration get a handful of manual checks, not the bulk of
   the suite.
