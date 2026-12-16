@@ -175,6 +175,12 @@ final class PinBadgeController {
         if decision.startsTimer { startFollowingTimer() }
         // A put-off refresh is part of a burst: the next follow tick picks it up.
         guard decision.runsNow else { return }
+        performRefresh()
+    }
+
+    /// Even the last event in a burst can start or stop the timer for
+    /// perched windows, so deferred refreshes do the same work as immediate ones.
+    private func performRefresh() {
         readSettings()
         observeFrontmostApp()
         readFocusedWindow()
@@ -228,9 +234,8 @@ final class PinBadgeController {
             followTimer = nil
             return
         case .runPendingRefresh:
-            readSettings()
-            observeFrontmostApp()
-            readFocusedWindow()
+            performRefresh()
+            return
         case .readFocusedWindow:
             // Asking the front app for its focused window is an Accessibility
             // call, so do it a few times a second rather than every tick.

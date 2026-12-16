@@ -175,16 +175,20 @@ import Foundation
         #expect(r21 == .stop)
     }
 
-    @Test func aPendingRefreshWaitsOnlyForTheNextTickEvenAfterTheWindow() {
-        // followUntil from a put-off refresh is 0.2s, so a tick later than that
-        // stops without picking it up. The stale flag is harmless: the next
-        // refresh runs or is picked up in its own right.
+    @Test(arguments: [false, true])
+    func aLateTickFinishesTheLastRefreshOnce(following: Bool) {
+        // The last event may have unperched the last window. A busy main
+        // thread can delay the tick past the follow window with no more events.
         var s = BadgeSchedule()
-        _ = s.refresh(following: false, buttonHeld: false, now: 0)
-        _ = s.refresh(following: false, buttonHeld: false, now: 0.01)
-        let r22 = s.tick(now: 0.3, buttonHeld: false)
-        #expect(r22 == .stop)
-        #expect(s.refreshPending)
+        _ = s.refresh(following: following, buttonHeld: false, now: 0)
+        _ = s.refresh(following: following, buttonHeld: false, now: 0.01)
+        #expect(s.refreshPending && s.isFollowing)
+        let late = s.tick(now: 2, buttonHeld: false)
+        #expect(late == .runPendingRefresh)
+        #expect(!s.refreshPending)
+        let next = s.tick(now: 2 + BadgeSchedule.tickInterval, buttonHeld: false)
+        #expect(next == .stop)
+        #expect(!s.isFollowing)
     }
 
 }

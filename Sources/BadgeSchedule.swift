@@ -70,7 +70,9 @@ nonisolated struct BadgeSchedule {
     }
 
     mutating func tick(now: TimeInterval, buttonHeld: Bool) -> Tick {
-        guard now < followUntil || buttonHeld else {
+        // The follow window limits extra updates. A delayed tick still owes
+        // the last refresh, even if nothing else wakes the app after it.
+        guard refreshPending || now < followUntil || buttonHeld else {
             isFollowing = false
             return .stop
         }
