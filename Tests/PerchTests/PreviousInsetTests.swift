@@ -115,4 +115,32 @@ import Testing
         #expect(measures == 10)
         #expect(Finder.nextMeasurement(for: entry, now: 60, dragging: false) == nil)
     }
+
+    @Test func onlyASettledSpotIsKept() {
+        typealias Finder = TitleBarSlotFinder
+        func entry(sure: Bool = false, grew: Bool = false, topFound: Bool = true, tries: Int,
+                   retained: Bool = false) -> Finder.Entry {
+            Finder.Entry(size: CGSize(width: 700, height: 400), right: 590, sure: sure, grew: grew,
+                         topFound: topFound, tries: tries, retained: retained, at: 0)
+        }
+        // The first guesses about an app still building its tree are replaced.
+        for tries in 1..<Finder.maxTries { #expect(!entry(tries: tries).isWorthKeeping) }
+        #expect(!entry(grew: true, tries: Finder.maxTries).isWorthKeeping)
+        #expect(entry(tries: Finder.maxTries).isWorthKeeping)
+        #expect(entry(sure: true, tries: 1).isWorthKeeping)
+        // A height that was only a fallback is never kept.
+        #expect(!entry(sure: true, topFound: false, tries: 1).isWorthKeeping)
+        // A settled spot carried through a resize stays put during its retries.
+        #expect(entry(topFound: false, tries: 1, retained: true).isWorthKeeping)
+    }
+
+    @Test func aFailedFirstLookIsNotKeptButAKeptSpotIs() {
+        typealias Finder = TitleBarSlotFinder
+        let size = CGSize(width: 700, height: 400)
+        let first = Finder.failedLook(size: size, end: .left, badge: side, probing: true, previous: nil, at: 0)
+        #expect(!first.isWorthKeeping)
+        let kept = Finder.failedLook(size: size, end: .left, badge: side, probing: true,
+                                     previous: BadgeSpot(right: 500, top: 15), at: 0)
+        #expect(kept.isWorthKeeping)
+    }
 }

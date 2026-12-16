@@ -209,6 +209,63 @@ private struct DrawnBar {
         #expect(next.spot(fixed: manual, width: wide.width, side: side) == BadgeSpot(right: 40, top: 3))
     }
 
+    @Test func aWindowCaughtHalfDrawnIsLookedAtAgainAndCorrected() throws {
+        typealias Finder = TitleBarSlotFinder
+        let size = CGSize(width: 600, height: 400)
+        func look(_ bar: DrawnBar, after old: Finder.Entry?, at now: Double) -> Finder.Entry {
+            let keep = old?.isWorthKeeping ?? false
+            return Finder.lookedEntry(bar.pixels, size: size, prefer: .left, badge: side,
+                                      previous: keep ? old?.spot(fixed: nil, width: 600, side: side) : nil,
+                                      line: old.flatMap { $0.topFound ? $0.top : nil },
+                                      looks: Finder.looks(after: old), at: now)
+        }
+        // At first a placeholder title and the lights in a plain title bar's
+        // place; then the real toolbar.
+        let early = DrawnBar(blocks: [CGRect(x: 82, y: 10, width: 90, height: 12)])
+        let drawn = DrawnBar(lightsMidY: 26)
+        var e = look(early, after: nil, at: 0)
+        var looks = 1, now = 0.0
+        while let due = Finder.nextMeasurement(for: e, now: now, dragging: false) {
+            now = due
+            e = look(drawn, after: e, at: now)
+            looks += 1
+        }
+        #expect(looks == Finder.maxLooks)
+        #expect(now < 1.5)
+        #expect(e.isWorthKeeping)
+        #expect(e.spot(fixed: nil, width: 600, side: side) == entry(drawn).spot(fixed: nil, width: 600, side: side))
+    }
+
+    @Test func aTitleThatKeepsChangingDoesNotAddLooks() {
+        typealias Finder = TitleBarSlotFinder
+        let size = CGSize(width: 600, height: 400), pixels = DrawnBar().pixels
+        var e: Finder.Entry?
+        var looks = 0
+        // A minute of a title changing ten times a second.
+        for tick in 0..<600 {
+            let now = Double(tick) / 10
+            e?.see(size, title: "\(tick)", at: now)
+            guard Finder.shouldMeasure(e, now: now, dragging: false) else { continue }
+            var next = Finder.lookedEntry(pixels, size: size, prefer: .left, badge: side,
+                                          looks: Finder.looks(after: e), at: now)
+            next.named("\(tick)", at: now)
+            e = next
+            looks += 1
+        }
+        #expect(looks == Finder.maxLooks)
+    }
+
+    @Test func aSettledSpotIsNotKeptOnceTheTitleBarsLineMoves() {
+        let old = BadgeSpot(right: 400, top: 5)
+        func top(line: CGFloat) -> CGFloat? {
+            TitleBarSlotFinder.lookedEntry(DrawnBar(lightsMidY: 26).pixels, size: CGSize(width: 600, height: 400),
+                                           prefer: .left, badge: side, previous: old, line: line, at: 1)
+                .spot(fixed: nil, width: 600, side: side)?.top
+        }
+        #expect(top(line: 5) != old.top)
+        #expect(top(line: 15) == old.top)
+    }
+
     @Test func isFinal() {
         let e = entry(DrawnBar())
         #expect(TitleBarSlotFinder.nextMeasurement(for: e, now: 5, dragging: false) == nil)
