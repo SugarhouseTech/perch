@@ -269,6 +269,43 @@ private struct DrawnBar {
         #expect(looks == Finder.maxLooks)
     }
 
+    @Test func aTitleChangeDuringCaptureDoesNotLaunchAnotherCaptureAtEveryCompletion() {
+        typealias Finder = TitleBarSlotFinder
+        let size = CGSize(width: 600, height: 400)
+        var e = Finder.Entry(size: size, right: 500, sure: false, tries: 1, at: 0)
+        e.named("Starting", at: 0)
+        var requests = 0
+        // A slow capture spans the next update of a perched progress window.
+        for tick in 1...120 {
+            let now = Double(tick) / 2
+            let requested = e.seenTitle
+            let due = Finder.shouldMeasure(e, now: now, dragging: false)
+            e.see(size, title: "Progress \(tick)", at: now + 0.5)
+            guard due else { continue }
+            requests += 1
+            let accepted = e.acceptsLook(size: size, title: requested, probing: true, at: now + 0.5)
+            #expect(!accepted)
+        }
+        #expect(requests == 1, "Requested \(requests) stale captures")
+        #expect(Finder.nextMeasurement(for: e, now: 60.5, dragging: false) == nil)
+        #expect(Finder.shouldMeasure(e, now: 62, dragging: false))
+    }
+
+    @Test func aDiscardedLookWaitsForQuietWithoutHoldingUpAResize() {
+        typealias Finder = TitleBarSlotFinder
+        let size = CGSize(width: 600, height: 400)
+        var e = Finder.Entry(size: size, right: 500, sure: false, tries: 1, at: 0)
+        e.see(size, title: "Changed", at: 1)
+        let accepted = e.acceptsLook(size: size, title: nil, probing: true, at: 1)
+        #expect(!accepted)
+        let due = 1 + Finder.titleSettle
+        #expect(Finder.nextMeasurement(for: e, now: 1, dragging: false) == due)
+        #expect(!Finder.shouldMeasure(e, now: due - 0.01, dragging: false))
+        #expect(Finder.shouldMeasure(e, now: due, dragging: false))
+        e.see(CGSize(width: 800, height: 400), title: "Changed again", at: 3)
+        #expect(Finder.nextMeasurement(for: e, now: 3, dragging: false) == 3 + Finder.settle)
+    }
+
     @Test(arguments: [false, true])
     func aMovedToolbarIsRecognizedAfterItsButtonsWereHiddenOrTimedOut(timeout: Bool) throws {
         typealias Finder = TitleBarSlotFinder

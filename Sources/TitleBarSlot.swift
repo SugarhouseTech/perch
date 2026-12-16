@@ -368,6 +368,7 @@ final class TitleBarSlotFinder {
         private(set) var title: String?
         private(set) var seenTitle: String?
         private(set) var titleSince: TimeInterval = 0
+        private(set) var staleLookSince: TimeInterval?
 
         init(size: CGSize, right: CGFloat?, top: CGFloat = BadgeSpot.corner.top, besideTop: CGFloat? = nil,
              leftClear: CGFloat = TitleBarSlot.leftExclusion, sure: Bool, known: Set<Int> = [], grew: Bool = false,
@@ -442,6 +443,16 @@ final class TitleBarSlotFinder {
             titleSince = now
         }
 
+        /// If a title changes during capture, the provisional spot is
+        /// still overdue. Wait for quiet before asking again or every
+        /// discarded capture can immediately start another.
+        mutating func acceptsLook(size: CGSize, title: String?, probing: Bool, at now: TimeInterval) -> Bool {
+            guard seenSize == size, probed == probing else { return false }
+            guard seenTitle != title else { return true }
+            if staleLookSince == nil { staleLookSince = now }
+            return false
+        }
+
         /// When a new title will be worth measuring again for, if it will.
         /// Only for a button found at the left, where macOS 27 draws a title
         /// and the button may sit after it; only once the title has held for
@@ -462,6 +473,7 @@ final class TitleBarSlotFinder {
             if current != seenSize {
                 seenSize = current
                 seenSince = now
+                staleLookSince = nil
             }
             if current == size {
                 driftSince = nil
@@ -607,6 +619,7 @@ final class TitleBarSlotFinder {
     nonisolated static func shouldMeasure(_ entry: Entry?, now: TimeInterval, dragging: Bool) -> Bool {
         guard let entry else { return true }
         if dragging || now < entry.holdUntil { return false }
+        if entry.staleLookSince != nil { return now >= entry.titleSince + titleSettle }
         if entry.seenSize != entry.size { return now - entry.seenSince >= settle }
         if let due = entry.titleDue, now >= due { return true }
         if entry.sure || entry.tries >= triesAllowed(entry) { return false }
@@ -677,6 +690,10 @@ final class TitleBarSlotFinder {
     }
 
     nonisolated private static func measurementDeadline(for entry: Entry, now: TimeInterval) -> TimeInterval? {
+        if let stale = entry.staleLookSince {
+            guard now - stale < driftWatch else { return nil }
+            return entry.titleSince + titleSettle
+        }
         if let drift = entry.driftSince {
             guard now - drift < driftWatch else { return nil }
             return entry.seenSince + settle
@@ -821,11 +838,11 @@ final class TitleBarSlotFinder {
              line: old?.lineForNextLook, looks: Self.looks(after: old)) { [weak self] found in
             guard let self, self.looking[key] === request else { return }
             self.looking[key] = nil
-            if let old = self.cache[key], old.seenSize != size || old.seenTitle != title || old.probed != probing {
+            let now = ProcessInfo.processInfo.systemUptime
+            if self.cache[key]?.acceptsLook(size: size, title: title, probing: probing, at: now) == false {
                 self.onLooked?()
                 return
             }
-            let now = ProcessInfo.processInfo.systemUptime
             var entry = found?.entry ?? Self.failedLook(size: size, end: prefer, badge: badge,
                                                        probing: probing, previous: shown, retained: keep, at: now)
             entry.named(title, at: entry.measuredAt)
