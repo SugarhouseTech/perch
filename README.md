@@ -18,8 +18,8 @@ does more, with the Accessibility permission the App Store doesn't allow:
 
 - Click and scroll inside a perched window without leaving what you're doing.
 - A click on a perched window brings forward that exact window, not just its app.
-- The robin finds room between each app's toolbar controls by asking the app,
-  and moves as soon as a window's title changes.
+- The robin asks the app where its toolbar controls are. If a window's title
+  changes, the robin waits for it to settle before checking for room again.
 - The robin keeps up with windows you move with the keyboard or a window manager.
 
 It has a free trial and updates itself; automatic installs wait until your
