@@ -15,10 +15,8 @@ import Foundation
 // convention (Ballast/Sources/Log.swift): a symlink-safe append to a 0700
 // directory, gated behind a UserDefaults flag read on every call.
 //
-// What this replaced: an ungated FileHandle on /tmp/perch.log, opened with
-// `createFile`, which TRUNCATED the log on every launch and wrote for every
-// user whether they wanted it or not. /tmp is shared and world-readable, and
-// this log records PINNED WINDOW TITLES.
+// Use window and process IDs to connect events across the log. A title
+// can reveal a document name or conversation when someone shares the log.
 nonisolated let wpLogDirectory: URL = {
     let logs = FileManager.default
         .urls(for: .libraryDirectory, in: .userDomainMask)[0]

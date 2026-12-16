@@ -467,7 +467,7 @@ class WindowOverlay: NSPanel {
             case .success(let content):
                 if let match = content.windows.first(where: { $0.windowID == targetWindowID && $0.owningApplication?.processID == targetPID }) {
                     self.scWindow = match
-                    wplog("overlay: resolved SCWindow for wid=\(targetWindowID) title='\(match.title ?? "")'")
+                    wplog("overlay: resolved SCWindow for wid=\(targetWindowID) pid=\(targetPID)")
                     self.stageBehindIfReady()
                     self.send(.resolved(found: true))
                 } else {

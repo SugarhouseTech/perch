@@ -641,8 +641,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let isPinned = tracker.isPinned(windowID: fw.windowID)
         guard isPinned != wasPinned else { return }
         let action = isPinned ? "Perched" : "Unperched"
-        let title = fw.windowTitle.isEmpty ? fw.ownerName : fw.windowTitle
-        wplog("togglePin: \(action) '\(title)' (wid=\(fw.windowID))")
+        wplog("togglePin: \(action) wid=\(fw.windowID) pid=\(fw.ownerPID)")
     }
 
     private func showPinFeedback(wasPinned: Bool, window fw: ForeignWindow) {
