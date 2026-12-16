@@ -38,9 +38,9 @@ user picks.
 
 ## Install the choice
 
-- **Menu bar or button glyph:** trace it as vector paths on the 24 unit grid
-  in `MenuBarGlyph.Shape` (images are never shipped as glyphs). Check with
-  `scripts/glyph-preview.sh`, especially the real-size row.
+- **Menu bar and title bar buttons** share the flying and perched images.
+  Prepare both resolutions with `scripts/badge-images.py`. Check the
+  real-size rows from `scripts/glyph-preview.sh` on light and dark backgrounds.
 - **App icon:** save the full-bleed art as `docs/branding/app-icon-art.png`,
   run `swift generate_icon.swift`, and look at the 32 and 256 pixel sizes.
 - Keep the chosen reference in `docs/branding/reference/` and update the

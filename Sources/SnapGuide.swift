@@ -79,7 +79,7 @@ private final class GuideView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let length = buttonWidth * SnapGuide.reach
-        let colour = MenuBarGlyph.breast
+        let colour = NSColor(srgbRed: 0.949, green: 0.420, blue: 0.122, alpha: 1)
         guard length > 0, let gradient = NSGradient(starting: colour.withAlphaComponent(0.8),
                                                     ending: colour.withAlphaComponent(0)) else { return }
         // Each strongest at its end beside the button.

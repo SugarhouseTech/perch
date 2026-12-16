@@ -254,19 +254,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let hasPinned = !tracker.pinnedWindows.isEmpty
         let warning = SetupWindow.isMissingPermission
         iconShowsWarning = warning
-        // The robin's orange breast (and the red warning dot) need an image
-        // AppKit will not recolour, so the image is never a template, and the
-        // bird is drawn in the menu bar's own text colour instead. The pill
-        // picks a colour that contrasts with itself.
-        let ownInk = !JorvikMenuBarPill.isEnabled
+        let robin = MenuBarGlyph.robin(perched: hasPinned)
         let image = JorvikMenuBarPill.icon(
-            drawGlyph: { @Sendable rect, color in
-                let ink = ownInk ? Self.menuBarInk() : color
-                MenuBarGlyph.draw(in: rect, color: ink, pinned: hasPinned, warning: warning)
-            },
-            glyphSize: MenuBarGlyph.size,
-            tint: ownInk ? .labelColor : nil
+            drawGlyph: { @Sendable rect, _ in robin.draw(in: rect, warning: warning) },
+            glyphSize: MenuBarGlyph.size
         )
+        // Template tinting would turn the entire disc into a solid circle.
+        image.isTemplate = false
         image.accessibilityDescription = "Perch"
         statusItem?.button?.image = image
         // The label and tooltip never change, because menu bar managers find
@@ -280,13 +274,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// the image when the answer changed.
     private func refreshPermissionWarning() {
         if SetupWindow.isMissingPermission != iconShowsWarning { updateIcon() }
-    }
-
-    /// What a template image would be drawn in, for the appearance being
-    /// drawn in now (the menu bar's, which follows the wallpaper).
-    nonisolated private static func menuBarInk() -> NSColor {
-        let dark = NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        return dark ? .white : NSColor(white: 0, alpha: 0.85)
     }
 
     // MARK: - Dynamic menu (NSMenuDelegate)
@@ -423,16 +410,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSImage(systemSymbolName: name, accessibilityDescription: nil)
     }
 
-    /// The menu bar robin at menu item size, as a template so the menu tints
-    /// it like its text, highlight included: in flight to perch, settled to
-    /// unperch.
+    /// In flight to perch, settled to unperch.
     private static func robinMenuImage(perched: Bool) -> NSImage {
-        let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
-            MenuBarGlyph.draw(in: rect, color: .black, pinned: perched, warning: false)
+        let robin = MenuBarGlyph.robin(perched: perched)
+        return NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
+            robin.draw(in: rect, warning: false)
             return true
         }
-        image.isTemplate = true
-        return image
     }
 
     /// The perched window's app icon, so windows can be told apart at a glance.

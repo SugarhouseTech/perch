@@ -1,46 +1,27 @@
 # Perch's icons
 
-Perch's mark is a robin, side on and facing left, with an orange breast: in
-flight while nothing is perched, settled on a branch while something is. The
-title bar buttons use the same two poses, facing right
-as they were painted.
+Perch’s menu bar and title bar buttons share two right-facing robins.
+The bird flies while nothing is perched and settles on a branch while
+a window is perched.
 
 | What | Where it lives | How it is made |
 |---|---|---|
-| Menu bar icon, both states | `Sources/MenuBarGlyph.swift` (`MenuBarGlyph.Shape`) | Vector paths, drawn by the app |
-| Title bar buttons | `Resources/BadgeFlying.png`, `BadgePerched.png` (and `@2x`) | `scripts/badge-images.py` |
+| Menu bar and title bar robins | `Resources/BadgeFlying.png`, `BadgePerched.png` (and `@2x`) | `scripts/badge-images.py` |
 | App icon | `docs/branding/app-icon-art.png` → `Resources/AppIcon.icns` | `swift generate_icon.swift` |
-| References | `docs/branding/reference/` | The images the shapes were traced from |
+| References | `docs/branding/reference/` | The images the earlier shapes were traced from |
 
-## The robin glyph
+## The menu bar
 
-The two birds are path data on a 24 unit grid, y pointing down, written like
-SVG (`M`, `L`, `C`, `Z`, absolute coordinates only). Each has:
+`MenuBarGlyph` draws the same color artwork at 18 points in the menu bar
+and 16 points beside the Perch and Unperch commands. It picks the light or
+dark appearance at draw time. The menu keeps its color when title bar
+buttons fade or turn gray. Keep the images full color in AppKit. Template
+tinting would fill the entire disc.
 
-- `outline`: the whole bird, filled in the menu bar's ink.
-- `breast`: the orange patch, filled in `MenuBarGlyph.breast`.
-- `cut`: a line cut out of the bird (neither bird uses one now; the perched
-  bird's gaps are spaces between its pieces).
-- `eye`: a small circle, cut out.
-- `feet`: the perched bird's legs and branch, stroked.
-
-To change a shape:
-
-1. Run `scripts/glyph-preview.sh`. It renders the shapes large on the grid,
-   and at real size in light and dark menu bars, to
-   `.build/glyph-preview/glyphs.png`, and writes `flying.svg` and
-   `perched.svg` beside it.
-2. Edit either the path data in `MenuBarGlyph.Shape` directly, or the SVG in
-   a vector editor (keep the 24 by 24 view box and absolute coordinates; the
-   reader takes `M`, `L`, `C` and `Z` only), then paste the `d` attribute
-   back into `MenuBarGlyph.Shape`.
-3. Run the preview again, and check the real-size row: the bird has to read
-   at 16 points.
-
-The original is `reference/menubar-robin.png`: Google Gemini Nano Banana 2.1's
-"orange breast" row from the third round of exploration below, facing right
-as it was generated. Its outlines were fitted with smoothed contours
-simplified to a few dozen points, then mirrored (x becomes 24 − x).
+Run `scripts/glyph-preview.sh` for `.build/glyph-preview/glyphs.png` and
+`glyphs@2x.png`. Each row shows both poses enlarged, then the title bar
+button, menu bar icon, permission warning and menu item at actual size.
+The red warning dot goes at the top left to keep both faces visible.
 
 ## The title bar buttons
 
@@ -97,9 +78,9 @@ scripts/generate-images.py --prompt-file brief.txt \
 scripts/generate-images.py --list    # the image models available now
 ```
 
-It uses only the Python standard library and prints each model's cost. A
-generated image is a starting point: a glyph is traced by hand into
-`MenuBarGlyph.Shape`, and app icon art goes through `generate_icon.swift`.
+It uses only the Python standard library and prints each model's cost.
+Prepare the chosen buttons with `scripts/badge-images.py` and app icon
+art with `generate_icon.swift`.
 The `perch-icon-images` skill in `.agents/skills/` walks an agent through a round.
 
 ## How the design was chosen
@@ -129,10 +110,10 @@ completions API (`modalities: ["image", "text"]`).
 The glyph first chosen, OpenAI GPT-5.4 Image 2's slim robin, was too thin to
 read as a bird at 16 points, in the menu bar and on the buttons. In
 November 2026 it was replaced by Nano Banana's rounder robin from the same
-round, turned to face left. Either way the glyph is vector paths, so it is
-crisp at every size and costs nothing to draw.
+round, turned to face left. Its original is `reference/menubar-robin.png`.
+The archive draws those vector shapes from git history.
 
 A sixth round, in December 2026, explored the title bar button only: a
 robin crossed with a push pin, and a full-colour button. Two of the colour
-ones replaced the monochrome button that month (above); the menu bar keeps
-the glyph.
+ones replaced the monochrome button that month. The menu bar and menu
+items then adopted the same artwork.

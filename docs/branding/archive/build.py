@@ -31,8 +31,8 @@ def glyph_shapes(rev):
         out[name] = dict(outline=get("outline"), breast=get("breast"), cut=get("cut"),
                          eye=[float(x) for x in eye.groups()], feet=feet.group(2))
     return out
-# The robin as it first shipped, after its first redraw, and today.
-shapes = {"73ea489": glyph_shapes("73ea489"), "c17fd79": glyph_shapes("c17fd79"), "current": glyph_shapes("HEAD")}
+# Pin all three vector designs to their history. The menu now uses the title bar artwork.
+shapes = {rev: glyph_shapes(rev) for rev in ("73ea489", "c17fd79", "068b444")}
 
 # ---------- app icons ----------
 apps = []
@@ -159,7 +159,7 @@ def shipped(id, key):
         for v, ink in (("k", "#111"), ("w", "#fff")):
             render(f"{id}-{state}-{v}", svg(body, ink, mask_body=hole))
 
-shipped("V1", "73ea489"); shipped("V2", "c17fd79"); shipped("V3", "current")
+shipped("V1", "73ea489"); shipped("V2", "c17fd79"); shipped("V3", "068b444")
 # V0: an approximation of the SF Symbol pin WindowPin drew (the web cannot draw SF Symbols).
 pin = ('<g transform="rotate(40 12 12)">{s}<rect x="8.2" y="2.4" width="7.6" height="2.6" rx="1.1"/>'
        '<path d="M9.4 5 L9 10.6 H15 L14.6 5 Z"/><rect x="6.6" y="10.6" width="10.8" height="2.2" rx="1.1"/></g>'
@@ -168,9 +168,9 @@ for v, ink in (("k", "#111"), ("w", "#fff")):
     render(f"V0-fly-{v}", svg(f'<g fill="none" stroke="INK" stroke-width="1.3" stroke-linejoin="round">' + pin.format(s="") + "</g>", ink))
     render(f"V0-perch-{v}", svg(f'<g fill="INK" stroke="INK" stroke-width="0.6" stroke-linejoin="round">' + pin.format(s="") + "</g>", ink))
 
-# C3: the current robin in colour, like the Dock icon (slate bird, dark outline).
+# C3: the V3 robin in colour, like the Dock icon (slate bird, dark outline).
 for state, sk in (("fly", "flying"), ("perch", "perched")):
-    body, hole = robin(shapes["current"][sk], outline_style='fill="#5E6E80" stroke="#1B2430" stroke-width="0.7" stroke-linejoin="round"')
+    body, hole = robin(shapes["068b444"][sk], outline_style='fill="#5E6E80" stroke="#1B2430" stroke-width="0.7" stroke-linejoin="round"')
     body = body.replace('stroke="INK" stroke-width="0.9"', 'stroke="#1B2430" stroke-width="1.1"')
     render(f"C6H3-{state}-k", svg(body, "#111", mask_body=hole)); render(f"C6H3-{state}-w", svg(body, "#fff", mask_body=hole))
 
