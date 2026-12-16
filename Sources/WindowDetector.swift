@@ -16,28 +16,6 @@ nonisolated struct ForeignWindow: Hashable {
     }
 }
 
-/// A missed reply is worth trying again when the user reopens the menu.
-/// All callers still need a positive match before acting on a window.
-nonisolated enum FocusedWindowLookup {
-    case found(ForeignWindow)
-    case noTarget
-    case noReply
-
-    init(missingFocus error: AXError) {
-        self = error == .cannotComplete ? .noReply : .noTarget
-    }
-
-    var window: ForeignWindow? {
-        guard case .found(let window) = self else { return nil }
-        return window
-    }
-
-    func menuHint(appName: String) -> String? {
-        guard case .noReply = self else { return nil }
-        return "\(appName) didn’t respond. Reopen this menu to retry."
-    }
-}
-
 enum WindowDetector {
 
     /// Returns the frontmost window that does NOT belong to this process.
@@ -48,29 +26,22 @@ enum WindowDetector {
 
     /// The focused window of `frontApp`, if it is another app's.
     static func focusedWindow(of frontApp: NSRunningApplication) -> ForeignWindow? {
-        lookupFocusedWindow(of: frontApp).window
-    }
-
-    static func lookupFocusedWindow(of frontApp: NSRunningApplication) -> FocusedWindowLookup {
         let myPID = ProcessInfo.processInfo.processIdentifier
-        guard frontApp.processIdentifier != myPID else { return .noTarget }
+        guard frontApp.processIdentifier != myPID else { return nil }
 
         let ownerName = frontApp.localizedName ?? "Unknown"
         guard Edition.current.usesAccessibility else {
-            guard let list = onScreenWindows(),
-                  let window = frontmostWindow(ownerPID: frontApp.processIdentifier, ownerName: ownerName,
-                                               in: list) else { return .noTarget }
-            return .found(window)
+            return onScreenWindows().flatMap {
+                frontmostWindow(ownerPID: frontApp.processIdentifier, ownerName: ownerName, in: $0)
+            }
         }
 
         // AX calls run on the main thread. Keep the timeout short for hung apps.
         let axApp = AXUIElementCreateApplication(frontApp.processIdentifier)
         AXUIElementSetMessagingTimeout(axApp, 0.25)
         var axWindowRef: AnyObject?
-        let result = AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute as CFString, &axWindowRef)
-        guard result == .success, let axWindow = WindowLevelManager.element(from: axWindowRef) else {
-            return FocusedWindowLookup(missingFocus: result)
-        }
+        guard AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute as CFString, &axWindowRef) == .success,
+              let axWindow = WindowLevelManager.element(from: axWindowRef) else { return nil }
 
         AXUIElementSetMessagingTimeout(axWindow, 0.25)
         let axWindowID = WindowLevelManager.windowID(of: axWindow)
@@ -92,11 +63,9 @@ enum WindowDetector {
             }
         }
 
-        guard let list = onScreenWindows(),
-              let window = matchFocusedWindow(id: axWindowID, title: axTitle, bounds: axBounds,
-                                              ownerPID: frontApp.processIdentifier, ownerName: ownerName,
-                                              in: list) else { return .noTarget }
-        return .found(window)
+        guard let list = onScreenWindows() else { return nil }
+        return matchFocusedWindow(id: axWindowID, title: axTitle, bounds: axBounds,
+                                  ownerPID: frontApp.processIdentifier, ownerName: ownerName, in: list)
     }
 
     private static func onScreenWindows() -> [[String: Any]]? {

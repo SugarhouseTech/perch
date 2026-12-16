@@ -356,9 +356,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if app?.processIdentifier == ProcessInfo.processInfo.processIdentifier {
             app = lastForeignApp
         }
-        let lookup = app.flatMap { $0.isTerminated ? nil : WindowDetector.lookupFocusedWindow(of: $0) }
+        let targetWindow = app.flatMap { $0.isTerminated ? nil : WindowDetector.focusedWindow(of: $0) }
 
-        if let fw = lookup?.window {
+        // Opening the menu doesn't mean the user tried to perch a window.
+        // Leave the action out if we can't identify one.
+        if let fw = targetWindow {
             let isPinned = tracker.isPinned(windowID: fw.windowID)
             let displayName = fw.windowTitle.isEmpty ? fw.ownerName : fw.windowTitle
             let label = isPinned
@@ -378,11 +380,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 item.keyEquivalent = key
                 item.keyEquivalentModifierMask = shortcutModifiers
             }
-            menu.addItem(item)
-        } else if let hint = lookup?.menuHint(appName: truncate(app?.localizedName ?? "The app", max: 24)) {
-            let item = NSMenuItem(title: hint, action: nil, keyEquivalent: "")
-            item.isEnabled = false
-            item.image = Self.robinMenuImage(perched: false)
             menu.addItem(item)
         }
 
