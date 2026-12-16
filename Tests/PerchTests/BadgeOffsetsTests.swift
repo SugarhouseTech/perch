@@ -3,14 +3,6 @@ import Foundation
 import Testing
 @testable import Perch
 
-/// A defaults suite of its own for one test, removed when it ends.
-private func withDefaults(_ body: (UserDefaults) -> Void) {
-    let suite = "BadgeOffsetsTests-\(UUID().uuidString)"
-    let defaults = UserDefaults(suiteName: suite)!
-    defer { defaults.removePersistentDomain(forName: suite) }
-    body(defaults)
-}
-
 private func right(_ distance: Double, top: Double? = nil) -> BadgePosition {
     BadgePosition(anchor: .right, distance: distance, top: top)
 }

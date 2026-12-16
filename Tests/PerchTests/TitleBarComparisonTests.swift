@@ -5,16 +5,15 @@ import Testing
 
 @Suite struct PixelCheckTests {
     @Test func offUnlessSet() {
-        let name = "PixelCheckTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        defer { defaults.removePersistentDomain(forName: name) }
-        #expect(PixelCheck.stored(in: defaults) == .off)
-        defaults.set("shadow", forKey: PixelCheck.key)
-        #expect(PixelCheck.stored(in: defaults) == .shadow)
-        defaults.set("fallback", forKey: PixelCheck.key)
-        #expect(PixelCheck.stored(in: defaults) == .fallback)
-        defaults.set("sometimes", forKey: PixelCheck.key)
-        #expect(PixelCheck.stored(in: defaults) == .off)
+        withDefaults { defaults in
+            #expect(PixelCheck.stored(in: defaults) == .off)
+            defaults.set("shadow", forKey: PixelCheck.key)
+            #expect(PixelCheck.stored(in: defaults) == .shadow)
+            defaults.set("fallback", forKey: PixelCheck.key)
+            #expect(PixelCheck.stored(in: defaults) == .fallback)
+            defaults.set("sometimes", forKey: PixelCheck.key)
+            #expect(PixelCheck.stored(in: defaults) == .off)
+        }
     }
 }
 

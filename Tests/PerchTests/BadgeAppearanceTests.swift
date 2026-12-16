@@ -3,16 +3,15 @@ import Testing
 @testable import Perch
 
 @Suite struct BadgeAppearanceTests {
-    @Test func existingUsersKeepColorAndTheFadeChoiceIsIndependent() throws {
-        let name = UUID().uuidString
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
-        #expect(BadgeAppearance.stored(in: defaults) == BadgeAppearance(color: true, fadeInactive: false))
-        defaults.set(true, forKey: BadgeAppearance.fadeKey)
-        defaults.set(false, forKey: BadgeAppearance.colorKey)
-        #expect(BadgeAppearance.stored(in: defaults) == BadgeAppearance(color: false, fadeInactive: true))
-        defaults.set(true, forKey: BadgeAppearance.colorKey)
-        #expect(BadgeAppearance.stored(in: defaults).fadeInactive)
+    @Test func existingUsersKeepColorAndTheFadeChoiceIsIndependent() {
+        withDefaults { defaults in
+            #expect(BadgeAppearance.stored(in: defaults) == BadgeAppearance(color: true, fadeInactive: false))
+            defaults.set(true, forKey: BadgeAppearance.fadeKey)
+            defaults.set(false, forKey: BadgeAppearance.colorKey)
+            #expect(BadgeAppearance.stored(in: defaults) == BadgeAppearance(color: false, fadeInactive: true))
+            defaults.set(true, forKey: BadgeAppearance.colorKey)
+            #expect(BadgeAppearance.stored(in: defaults).fadeInactive)
+        }
     }
 
     @Test(arguments: [true, false], [true, false])

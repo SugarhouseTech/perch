@@ -282,19 +282,18 @@ final class TitleBarRecheckTests: XCTestCase {
 
 @Suite struct BadgeSideTests {
     /// Every edition starts beside the traffic lights.
-    @Test func readsWhatSettingsStoresAndFallsBackToTheDefault() throws {
-        let name = "BadgeSideTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
-        let fallback: BadgeSide = .left
-        #expect(BadgeSide.default == fallback)
-        #expect(BadgeSide.stored(in: defaults) == fallback)
-        defaults.set("left", forKey: BadgeSide.key)
-        #expect(BadgeSide.stored(in: defaults) == .left)
-        defaults.set("right", forKey: BadgeSide.key)
-        #expect(BadgeSide.stored(in: defaults) == .right)
-        defaults.set("middle", forKey: BadgeSide.key)
-        #expect(BadgeSide.stored(in: defaults) == fallback)
+    @Test func readsWhatSettingsStoresAndFallsBackToTheDefault() {
+        withDefaults { defaults in
+            let fallback: BadgeSide = .left
+            #expect(BadgeSide.default == fallback)
+            #expect(BadgeSide.stored(in: defaults) == fallback)
+            defaults.set("left", forKey: BadgeSide.key)
+            #expect(BadgeSide.stored(in: defaults) == .left)
+            defaults.set("right", forKey: BadgeSide.key)
+            #expect(BadgeSide.stored(in: defaults) == .right)
+            defaults.set("middle", forKey: BadgeSide.key)
+            #expect(BadgeSide.stored(in: defaults) == fallback)
+        }
     }
 }
 
@@ -401,15 +400,14 @@ final class TitleBarRecheckTests: XCTestCase {
     }
 
     @Test func discordShipsWithItsFixedDistance() {
-        let suite = UUID().uuidString
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let distance = BadgeOffsets.all(in: defaults)["com.hnc.Discord"]
-        #expect(distance == BadgePosition(anchor: .right, distance: 90))
-        let entry = TitleBarSlotFinder.Entry(size: CGSize(width: 900, height: 600),
-                                             right: nil, top: 5, sure: true, probed: false, tries: 1, at: 10)
-        #expect(entry.spot(fixed: distance, width: 900, side: 22) == BadgeSpot(right: 90, top: 5))
-        #expect(TitleBarSlotFinder.nextMeasurement(for: entry, now: 60, dragging: false) == nil)
+        withDefaults { defaults in
+            let distance = BadgeOffsets.all(in: defaults)["com.hnc.Discord"]
+            #expect(distance == BadgePosition(anchor: .right, distance: 90))
+            let entry = TitleBarSlotFinder.Entry(size: CGSize(width: 900, height: 600),
+                                                 right: nil, top: 5, sure: true, probed: false, tries: 1, at: 10)
+            #expect(entry.spot(fixed: distance, width: 900, side: 22) == BadgeSpot(right: 90, top: 5))
+            #expect(TitleBarSlotFinder.nextMeasurement(for: entry, now: 60, dragging: false) == nil)
+        }
     }
 }
 

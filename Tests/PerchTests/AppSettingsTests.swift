@@ -27,8 +27,8 @@ import Testing
         #expect(BadgeOffsets.validated(typed) == kept)
     }
 
-    @Test func anAppCanBeIgnoredAndRemovingItForgetsThat() throws {
-        try withSuite { defaults in
+    @Test func anAppCanBeIgnoredAndRemovingItForgetsThat() {
+        withDefaults { defaults in
             BadgeOffsets.set(BadgePosition(anchor: .left, distance: 90, top: 12), for: "com.example.app", in: defaults)
             BadgeOffsets.setIgnored(true, for: "com.example.app", in: defaults)
             BadgeOffsets.setOnlyWhenPinned(true, for: "com.example.app", in: defaults)
@@ -42,8 +42,8 @@ import Testing
         }
     }
 
-    @Test func pausingAnAppIsIndependentAndRemovingItForgetsThat() throws {
-        try withSuite { defaults in
+    @Test func pausingAnAppIsIndependentAndRemovingItForgetsThat() {
+        withDefaults { defaults in
             BadgeOffsets.setPauseApp(true, for: "game", in: defaults)
             BadgeOffsets.setPauseApp(true, for: "game", in: defaults)
             BadgeOffsets.setPauseApp(false, for: "unknown", in: defaults)
@@ -52,8 +52,8 @@ import Testing
     }
 
     @Test(arguments: Array(0..<40).map(UInt64.init))
-    func appPauseSettingsRemainIndependentThroughRandomEdits(seed: UInt64) throws {
-        try withSuite { defaults in
+    func appPauseSettingsRemainIndependentThroughRandomEdits(seed: UInt64) {
+        withDefaults { defaults in
             var rng = SeededGenerator(seed: seed)
             let apps = (0..<8).map { "app.\($0)" }
             var model = Set<String>()
@@ -84,8 +84,8 @@ import Testing
         }
     }
 
-    @Test func switchingBetweenPausedAndUnpausedAppsDoesNotChangeStoredChoices() throws {
-        try withSuite { defaults in
+    @Test func switchingBetweenPausedAndUnpausedAppsDoesNotChangeStoredChoices() {
+        withDefaults { defaults in
             BadgeOffsets.setPauseApp(true, for: "game", in: defaults)
             BadgeOffsets.setPauseApp(true, for: "editor", in: defaults)
             BadgeOffsets.setPauseApp(false, for: "chat", in: defaults)
@@ -97,19 +97,12 @@ import Testing
         }
     }
 
-    @Test func ignoringTwiceOrUnignoringAnUnknownAppIsHarmless() throws {
-        try withSuite { defaults in
+    @Test func ignoringTwiceOrUnignoringAnUnknownAppIsHarmless() {
+        withDefaults { defaults in
             BadgeOffsets.setIgnored(true, for: "a", in: defaults)
             BadgeOffsets.setIgnored(true, for: "a", in: defaults)
             BadgeOffsets.setIgnored(false, for: "b", in: defaults)
             #expect(BadgeOffsets.ignored(in: defaults) == ["a"])
         }
-    }
-
-    private func withSuite(_ body: (UserDefaults) throws -> Void) throws {
-        let name = "AppSettingsTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
-        try body(defaults)
     }
 }
