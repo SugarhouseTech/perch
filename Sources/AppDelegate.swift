@@ -318,7 +318,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             addWindowActions(to: menu)
         }
 
-        menu.addItem(NSMenuItem.separator())
+        separateMenuSections(in: menu)
 
         #if PERCH_DIRECT
         if let title = Licensing.shared.state.menuTitle {
@@ -356,9 +356,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if app?.processIdentifier == ProcessInfo.processInfo.processIdentifier {
             app = lastForeignApp
         }
-        let targetWindow = app.flatMap { $0.isTerminated ? nil : WindowDetector.focusedWindow(of: $0) }
+        let lookup = app.flatMap { $0.isTerminated ? nil : WindowDetector.lookupFocusedWindow(of: $0) }
 
-        if let fw = targetWindow {
+        if let fw = lookup?.window {
             let isPinned = tracker.isPinned(windowID: fw.windowID)
             let displayName = fw.windowTitle.isEmpty ? fw.ownerName : fw.windowTitle
             let label = isPinned
@@ -379,8 +379,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 item.keyEquivalentModifierMask = shortcutModifiers
             }
             menu.addItem(item)
-        } else {
-            let item = NSMenuItem(title: "No focused window to perch", action: nil, keyEquivalent: "")
+        } else if let hint = lookup?.menuHint(appName: truncate(app?.localizedName ?? "The app", max: 24)) {
+            let item = NSMenuItem(title: hint, action: nil, keyEquivalent: "")
             item.isEnabled = false
             item.image = Self.robinMenuImage(perched: false)
             menu.addItem(item)
@@ -389,9 +389,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         addPerchedWindows(to: menu, frontPID: app?.processIdentifier)
     }
 
+    /// The focused-window section can be absent, including after a setup reminder.
+    private func separateMenuSections(in menu: NSMenu) {
+        if let last = menu.items.last, !last.isSeparatorItem {
+            menu.addItem(NSMenuItem.separator())
+        }
+    }
+
     private func addPerchedWindows(to menu: NSMenu, frontPID: pid_t?) {
         guard !tracker.pinnedWindows.isEmpty else { return }
-        menu.addItem(NSMenuItem.separator())
+        separateMenuSections(in: menu)
         menu.addItem(NSMenuItem.sectionHeader(title: "Unperch a Window"))
         for pw in PinPolicy.menuOrder(tracker.pinnedWindows, frontPID: frontPID) {
             let item = NSMenuItem(title: pw.displayLabel, action: #selector(unpinMenuItem(_:)), keyEquivalent: "")

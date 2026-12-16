@@ -1,7 +1,30 @@
+import ApplicationServices
 import CoreGraphics
 import Foundation
 import Testing
 @testable import Perch
+
+@Suite struct FocusedWindowLookupTests {
+    @Test func onlyAMissedReplySuggestsReopeningTheMenu() {
+        let lookup = FocusedWindowLookup(missingFocus: .cannotComplete)
+        #expect(lookup.window == nil)
+        #expect(lookup.menuHint(appName: "Notes") == "Notes didn’t respond. Reopen this menu to retry.")
+    }
+
+    @Test(arguments: [AXError.noValue, .attributeUnsupported, .apiDisabled, .invalidUIElement, .failure, .success])
+    func missingOrUnusableWindowsStayQuiet(error: AXError) {
+        let lookup = FocusedWindowLookup(missingFocus: error)
+        #expect(lookup.window == nil)
+        #expect(lookup.menuHint(appName: "Notes") == nil)
+    }
+
+    @Test func aFreshLookupOffersOnlyTheIdentifiedWindow() {
+        let window = ForeignWindow(windowID: 42, ownerPID: 20, ownerName: "Notes", windowTitle: "Draft")
+        let lookup = FocusedWindowLookup.found(window)
+        #expect(lookup.window == window)
+        #expect(lookup.menuHint(appName: "Notes") == nil)
+    }
+}
 
 @Suite struct FocusedWindowMatchingTests {
     private let first = CGRect(x: 20, y: 40, width: 500, height: 400)
