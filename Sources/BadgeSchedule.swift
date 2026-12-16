@@ -154,7 +154,12 @@ nonisolated struct SlotRetrySchedule {
 /// Only the offer to perch disappears. A dialog or sheet can be useful
 /// to keep in sight, so require a dedicated prompt helper or an alert.
 nonisolated struct FocusedPrompt {
-    private var last: (pid: Int32, id: UInt32, alert: Bool)?
+    enum Reading: Equatable {
+        case subrole(String?)
+        case busy
+    }
+
+    private var last: (pid: Int32, id: UInt32, alert: Bool?)?
 
     static func isPromptHelper(_ bundleID: String) -> Bool {
         switch bundleID {
@@ -164,11 +169,18 @@ nonisolated struct FocusedPrompt {
         }
     }
 
-    /// A move or resize can report the same window many times. Even a
-    /// missing subrole is an answer for the duration of this focus.
-    mutating func isAlert(pid: Int32, id: UInt32, subrole: () -> String?) -> Bool {
-        if let last, last.pid == pid, last.id == id { return last.alert }
-        let alert = subrole() == "AXModalAlert"
+    /// A missing subrole is a valid answer. A busy app gets one more
+    /// chance on the next update, without starting a timer or hiding
+    /// ordinary windows' buttons while we wait.
+    mutating func isAlert(pid: Int32, id: UInt32, subrole: () -> Reading) -> Bool {
+        let sameWindow = last?.pid == pid && last?.id == id
+        if sameWindow, let alert = last?.alert { return alert }
+        let reading = subrole()
+        if reading == .busy && !sameWindow {
+            last = (pid, id, nil)
+            return false
+        }
+        let alert = reading == .subrole("AXModalAlert")
         last = (pid, id, alert)
         return alert
     }

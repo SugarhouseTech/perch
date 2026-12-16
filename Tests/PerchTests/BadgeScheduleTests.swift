@@ -23,7 +23,7 @@ import Foundation
         var prompt = FocusedPrompt()
         var reads = 0
         for _ in 0..<100 {
-            let hidden = prompt.isAlert(pid: 10, id: 1) { reads += 1; return subrole }
+            let hidden = prompt.isAlert(pid: 10, id: 1) { reads += 1; return .subrole(subrole) }
             #expect(!hidden)
         }
         #expect(reads == 1)
@@ -31,11 +31,25 @@ import Foundation
 
     @Test func alertDoesNotHideAnotherWindowOrProcess() {
         var prompt = FocusedPrompt()
-        let alert = prompt.isAlert(pid: 10, id: 1) { "AXModalAlert" }
-        let same = prompt.isAlert(pid: 10, id: 1) { Issue.record("Asked again"); return nil }
-        let otherWindow = prompt.isAlert(pid: 10, id: 2) { "AXDialog" }
-        let otherApp = prompt.isAlert(pid: 11, id: 2) { "AXModalAlert" }
+        let alert = prompt.isAlert(pid: 10, id: 1) { .subrole("AXModalAlert") }
+        let same = prompt.isAlert(pid: 10, id: 1) { Issue.record("Asked again"); return .subrole(nil) }
+        let otherWindow = prompt.isAlert(pid: 10, id: 2) { .subrole("AXDialog") }
+        let otherApp = prompt.isAlert(pid: 11, id: 2) { .subrole("AXModalAlert") }
         #expect(alert && same && !otherWindow && otherApp)
+    }
+
+    @Test(arguments: [FocusedPrompt.Reading.busy, .subrole("AXModalAlert"), .subrole("AXDialog")])
+    func aBusyWindowGetsOneMoreReadOnTheNextUpdate(second: FocusedPrompt.Reading) {
+        var prompt = FocusedPrompt()
+        var reads = 0
+        let first = prompt.isAlert(pid: 10, id: 1) { reads += 1; return .busy }
+        #expect(!first)
+        var hidden = false
+        for _ in 0..<100 {
+            hidden = prompt.isAlert(pid: 10, id: 1) { reads += 1; return second }
+        }
+        #expect(hidden == (second == .subrole("AXModalAlert")))
+        #expect(reads == 2)
     }
 }
 

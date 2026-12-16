@@ -466,10 +466,11 @@ final class PinBadgeController {
         // a window's title, size or lack of traffic lights.
         guard let element = focusedElement else { return false }
         return prompt.isAlert(pid: window.ownerPID, id: window.windowID) {
-            guard AXUIElementSetMessagingTimeout(element, 0.05) == .success else { return nil }
+            guard AXUIElementSetMessagingTimeout(element, 0.05) == .success else { return .subrole(nil) }
             var value: AnyObject?
-            guard AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &value) == .success else { return nil }
-            return value as? String
+            let result = AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &value)
+            if result == .cannotComplete { return .busy }
+            return .subrole(result == .success ? value as? String : nil)
         }
     }
 
