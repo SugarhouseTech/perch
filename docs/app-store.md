@@ -24,12 +24,12 @@ macOS 27, and for its hotkey's event tap. It also calls one private function,
 | Full build | Store build |
 |---|---|
 | Focused window, asked through Accessibility | The front ordinary window of the front app, from the window list (`WindowDetector.frontmostWindow`) |
-| Perch button placed clear of toolbar controls and titles, by asking the app | The same search over a one-off capture of the window's top strip, which shows the traffic lights, a title and controls as edges (`TitleBarPixels`, `TitleBarLook`). Without a capture, beside the traffic lights (`TitleBarSlotFinder.unmeasuredEntry`) |
+| Perch button placed clear of toolbar controls and titles, by asking the app | The same search over the edges in a capture of the window's top strip (`TitleBarPixels`, `TitleBarLook`). If capture fails, keep the previous position or use the preferred side (`TitleBarSlotFinder.failedLook`) |
 | Button placed again when the window's title changes, as soon as it settles | At the next click or app switch |
 | Button follows a window moved from the keyboard | Follows mouse drags, clicks and app switches |
 | Event tap hotkey (Accessibility) | Carbon `RegisterEventHotKey` (no permission), `HotkeyCarbon.swift` |
 | Clicking a perched window raises that window | Brings its app forward, which shows the app's front window |
-| "Interact through perched windows" (forwarding clicks and scrolls) | Not offered; a click opens the real window |
+| Click or scroll without switching apps | No event forwarding. Click to bring the app forward and scroll in the original window |
 | Opens at login after first launch | Only when the user turns it on in Settings (guideline 2.4.5(iii)) |
 | Asks for Accessibility and Screen Recording | Asks for Screen Recording only |
 | Restart through `/bin/sh` | Restart through Launch Services |
@@ -78,9 +78,10 @@ Sparkle and licensing are absent, as in any build without `PERCH_DIRECT`.
 - **Screen Recording.** Reviewers ask why. The answer: a perched window is a
   live picture of a window the user chose, shown only while it is perched,
   never saved or sent. The setup window says the same. The store build also
-  captures the top strip of the window in front, once when it appears or is
-  resized, to see where its title and buttons are, so the perch button
-  covers neither; it is read in memory and dropped.
+  checks the top strip of a window to keep the perch button clear of its
+  title and controls. It can check a new window up to three times as the
+  toolbar appears and check again after a resize or title change. Perch
+  reads each capture in memory and drops it.
 - **Menu bar only.** `LSUIElement` apps are accepted. Settings opens from the
   menu and when the app is opened again.
 - **Floating above other apps.** Several store apps do this. Perch shows only

@@ -281,8 +281,7 @@ final class TitleBarRecheckTests: XCTestCase {
 }
 
 @Suite struct BadgeSideTests {
-    /// The right in the full build; the left in the store build, which cannot
-    /// see a toolbar's buttons to keep clear of them.
+    /// Every edition starts beside the traffic lights.
     @Test func readsWhatSettingsStoresAndFallsBackToTheDefault() throws {
         let name = "BadgeSideTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))

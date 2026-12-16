@@ -44,9 +44,10 @@ way, it's in **Settings → General**.
 
 - **Perch a window**: press `control` `command` `P`, click the robin in its
   title bar, or pick it from the menu bar icon. Do the same to unperch.
-- **Go to the real window** with a click on the perched copy. In the direct
-  download on macOS 14–26, a click goes through to the window and
-  `command`-click goes to it.
+- **Return to the app** by clicking the perched copy. The App Store edition
+  brings the app forward, so you may need to select the window. The direct
+  download and source build take you to the window itself. On macOS 14–26,
+  use `command`-click if ordinary clicks go through to the window.
 
 When you switch to a perched window's app, the copy steps aside, then
 comes back when you leave.

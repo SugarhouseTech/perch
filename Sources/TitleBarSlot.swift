@@ -4,11 +4,9 @@ import ApplicationServices
 /// Where along a window's title bar a pin badge can sit without covering one
 /// of the window's own controls.
 ///
-/// The badge belongs in the top-right corner, but plenty of apps keep a
-/// button there: Safari's tab overview, Chrome's tab search, Finder's search
-/// field. So before placing it, ask the app what lies under each spot along the
-/// title bar, starting at the right and then trying the left, and take a spot clear
-/// of anything clickable.
+/// Start at the preferred end of the title bar, beside the traffic lights
+/// by default. When that end is crowded, try the other end. Each candidate
+/// must leave the window's own controls clickable.
 nonisolated enum TitleBarSlot {
 
     /// What lies under one point of the title bar.

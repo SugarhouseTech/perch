@@ -25,8 +25,11 @@ aside while its source app is in front.
 
 ## Clicking and scrolling a perched window
 
-Typing goes to the app you're using. To type in the original window, use
-the click or `command`-click gesture for your macOS version below.
+Typing goes to the app you're using. In the **App Store edition**, click a
+copy to bring its app forward. If the app has several windows, select the
+one you want. Scroll in the original window.
+
+The gestures below apply to the **direct download and source build**.
 
 ### macOS 27 and later
 
@@ -53,16 +56,17 @@ Open **Settings…** from the menu bar icon, or open Perch again while it is
 running. If an update window is already open, reopening Perch brings it to
 the front, even with the menu bar and Dock icons hidden.
 
-The top of Settings shows the version and whose licence Perch runs under,
-with links to the Perch website, managing your licence, the source on
-GitHub, and support (the copy button beside the address copies it). The sidebar
-remembers the pane you last used.
+The top of Settings shows the version, a help link, the source on GitHub,
+and a support address you can copy. The direct download also shows your
+trial or licence status and a **Manage License** link. The sidebar remembers
+the pane you last used.
 
 ### General
 
-- **Open at login**: Perch enables it on a new install
-  and preserves your choice when you update.
-  **Show in menu bar (top of screen)** is on by default. If you hide the icon,
+- **Open at login** is off by default in the App Store edition. The direct
+  download and source build enable it on first launch. Updates preserve
+  your choice.
+- **Show in menu bar (top of screen)** is on by default. If you hide the icon,
   open Perch again from Applications to reach Settings. **Highlight the menu bar
   icon with a gray oval** makes the robin easier to spot on busy wallpapers.
 - **Permissions** shows what’s granted and how to restore access.
@@ -80,8 +84,8 @@ remembers the pane you last used.
   To keep color only while the window is active, leave it on and enable
   **Fade to gray when the perched window is inactive**. The menu bar icon
   stays the same.
-- **Perched Windows**: clicking and scrolling without switching, and
-  whether perched windows show on every desktop.
+- **Perched Windows** lets you show perched windows on every desktop. The
+  direct download and source build also have the interaction settings above.
 
 ### Custom App Rules
 
