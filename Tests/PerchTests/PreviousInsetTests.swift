@@ -91,6 +91,20 @@ import Testing
                                        onRetain: { retained = true }) { _, y in y > 12 ? .taken : .free }
         #expect(right == old.right)
         #expect(!retained)
+        // The second search must not resurrect the rejected height when
+        // it combines the answer with the previous measurement.
+        let earlier = TitleBarSlotFinder.Entry(size: CGSize(width: 700, height: 400), right: old.right,
+                                               top: 4, besideTop: old.top, sure: false, tries: 1, retained: true, at: 0)
+        #expect(earlier.rememberedNeighbour(at: right, top: 4) == nil)
+    }
+
+    @Test func aNeighbourOnlyAppliesToTheSameToolbarLineAndInset() {
+        let earlier = TitleBarSlotFinder.Entry(size: CGSize(width: 700, height: 400), right: 80,
+                                               top: 5, besideTop: 8, sure: false, tries: 1, at: 0)
+        #expect(earlier.rememberedNeighbour(at: 80, top: 5) == 8)
+        #expect(earlier.rememberedNeighbour(at: 80, top: 6) == 8)
+        #expect(earlier.rememberedNeighbour(at: 80, top: 15) == nil)
+        #expect(earlier.rememberedNeighbour(at: 100, top: 5) == nil)
     }
 
     @Test func aMinuteOfResizingAndStallsOnlyMeasuresOncePerPause() {

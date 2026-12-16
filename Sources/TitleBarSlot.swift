@@ -417,6 +417,14 @@ final class TitleBarSlotFinder {
             return retained ? (besideTop ?? top) : nil
         }
 
+        /// A retry skips known occupied points, so it may not see the
+        /// control beside the button a second time. A retained height
+        /// came from the old button itself and says nothing about a neighbour.
+        func rememberedNeighbour(at inset: CGFloat?, top newTop: CGFloat) -> CGFloat? {
+            guard !retained, inset == right, !TitleBarSlotFinder.lineMoved(from: top, to: newTop) else { return nil }
+            return besideTop
+        }
+
         /// Where the search put the button, measured from the nearer edge.
         /// A window being resized is not asked again until it settles, and
         /// meanwhile the button keeps that distance: one beside the traffic
@@ -993,9 +1001,7 @@ final class TitleBarSlotFinder {
                 let merged = Self.merge(found: found, failed: failed, earlier: earlier?.known)
                 let settled = Self.settled(sure: merged.sure, firstTry: earlier == nil,
                                            toolbarGap: toolbarGap, topFound: topFound) && !topMoved
-                // A later try skips the points already known to be taken, so
-                // it cannot see the control beside the badge again.
-                let beside = besideTop ?? (!retained && right == earlier?.right ? earlier?.besideTop : nil)
+                let beside = besideTop ?? earlier?.rememberedNeighbour(at: right, top: top)
                 entry = Entry(size: frame.size, right: right, top: top, besideTop: beside, leftClear: leftClear,
                               sure: settled, known: merged.known,
                               grew: merged.grew, topFound: topFound, tries: tries, retained: retained, at: finished)
