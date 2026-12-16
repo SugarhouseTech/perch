@@ -17,6 +17,28 @@ import CoreGraphics
 /// placement until it is wide enough again (see `BadgePosition.spot`).
 nonisolated enum BadgeOffsets {
 
+    /// A coherent read of the app rules shown together in Settings.
+    nonisolated struct SettingsSnapshot {
+        var offsets: [String: BadgePosition]
+        let onlyWhenPinned: Set<String>
+        let ignored: Set<String>
+        let pauseApps: Set<String>
+        let sides: [String: BadgeSide]
+        let configuredApps: Set<String>
+    }
+
+    static func settingsSnapshot(in defaults: UserDefaults = .standard) -> SettingsSnapshot {
+        let offsets = all(in: defaults)
+        let onlyWhenPinned = onlyWhenPinned(in: defaults)
+        let ignored = ignored(in: defaults)
+        let pauseApps = pauseApps(in: defaults)
+        let sides = sides(in: defaults)
+        let configuredApps = Set(offsets.keys).union(onlyWhenPinned).union(ignored)
+            .union(pauseApps).union(sides.keys)
+        return SettingsSnapshot(offsets: offsets, onlyWhenPinned: onlyWhenPinned, ignored: ignored,
+                               pauseApps: pauseApps, sides: sides, configuredApps: configuredApps)
+    }
+
     /// The user's own positions, by bundle identifier: see `BadgePosition.stored`.
     static let key = "badgeOffsets"
     /// Built-in distances the user removed.
@@ -170,13 +192,6 @@ nonisolated enum BadgeOffsets {
         case .automatic(let side): placeAutomatically(at: side, for: bundleID)
         case .custom: setStartingPosition(for: bundleID)
         }
-    }
-
-    /// Every app with a setting of its own, each listed in Settings so it can
-    /// be undone there. Whatever `remove` forgets, this lists.
-    static func configuredApps(in defaults: UserDefaults = .standard) -> Set<String> {
-        Set(all(in: defaults).keys).union(pauseApps(in: defaults)).union(ignored(in: defaults))
-            .union(sides(in: defaults).keys)
     }
 
     /// Forget everything about the app: automatic placement at the side

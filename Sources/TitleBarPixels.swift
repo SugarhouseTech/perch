@@ -95,16 +95,36 @@ nonisolated struct TitleBarPixels {
         return (CGFloat(first + last) / 2, CGFloat(end))
     }
 
+    private func buttonRows(top: CGFloat, side: CGFloat) -> Range<Int> {
+        let low = max(1, Int(top) - 2)
+        return low..<max(low, min(height, Int(top + side) + 2))
+    }
+
+    /// Exclude the margin added around each edge so a button can sit flush
+    /// beside a control. Clip to the capture before testing for overlap.
+    static func interior(at x: CGFloat, side: CGFloat, width: Int) -> Range<Int> {
+        let low = max(0, Int(x.rounded()) + margin)
+        let high = min(width, Int((x + side).rounded()) - margin)
+        return low..<max(low, high)
+    }
+
+    /// Checking a settled button only needs its footprint. An edge would
+    /// mark every column within `margin` of it in the full search below.
+    func coversEdge(at x: CGFloat, top: CGFloat, side: CGFloat) -> Bool {
+        let inside = Self.interior(at: x, side: side, width: width)
+        guard !inside.isEmpty else { return false }
+        let columns = max(0, inside.lowerBound - Self.margin)..<min(width, inside.upperBound + Self.margin)
+        let rows = buttonRows(top: top, side: side)
+        return columns.contains { x in rows.contains { isEdge(x: x, y: $0) } }
+    }
+
     /// For each column, whether a button `side` tall with its top edge `top`
     /// below the window's would cover something there, a couple of points
     /// above and below included.
     func busyColumns(top: CGFloat, side: CGFloat) -> [Bool] {
-        let low = max(1, Int(top) - 2)
-        let rows = low..<max(low, min(height, Int(top + side) + 2))
-        var edges = [Bool](repeating: false, count: width)
-        for x in 0..<width where rows.contains(where: { isEdge(x: x, y: $0) }) { edges[x] = true }
-        var busy = edges
-        for x in edges.indices where edges[x] {
+        let rows = buttonRows(top: top, side: side)
+        var busy = [Bool](repeating: false, count: width)
+        for x in 0..<width where rows.contains(where: { isEdge(x: x, y: $0) }) {
             for near in max(0, x - Self.margin)...min(width - 1, x + Self.margin) { busy[near] = true }
         }
         return busy

@@ -9,14 +9,19 @@ struct BadgeOffsetSettings: View {
 
     let badgeControlsEnabled: Bool
 
-    /// Copies of what is stored, so the rows redraw as it changes.
-    @State private var offsets = BadgeOffsets.all()
-    @State private var onlyWhenPinned = BadgeOffsets.onlyWhenPinned()
-    @State private var ignored = BadgeOffsets.ignored()
-    @State private var pauseApps = BadgeOffsets.pauseApps()
-    @State private var sides = BadgeOffsets.sides()
-    /// Every app with a setting of its own: each gets a row.
-    @State private var listed = BadgeOffsets.configuredApps()
+    private struct ViewState {
+        var settings: BadgeOffsets.SettingsSnapshot
+        var orderedApps: [String]
+
+        init() {
+            let settings = BadgeOffsets.settingsSnapshot()
+            self.settings = settings
+            // Sorting can look up app names and icons, so keep it out of slider redraws.
+            orderedApps = BadgeOffsetSettings.byName(settings.configuredApps)
+        }
+    }
+    @State private var viewState = ViewState()
+    private var settings: BadgeOffsets.SettingsSnapshot { viewState.settings }
     @AppStorage(BadgeSide.key) private var everyAppSide: BadgeSide = .default
 
     var body: some View {
@@ -29,7 +34,7 @@ struct BadgeOffsetSettings: View {
                 }
             }
             // A group of its own for each app, as the pane is all apps.
-            ForEach(Self.byName(listed), id: \.self) { id in
+            ForEach(viewState.orderedApps, id: \.self) { id in
                 Section { row(id) }
             }
         }
@@ -41,15 +46,15 @@ struct BadgeOffsetSettings: View {
 
     private func row(_ id: String) -> some View {
         let app = Self.app(id)
-        let isIgnored = ignored.contains(id)
-        let pausesPerch = pauseApps.contains(id)
-        let position = offsets[id] ?? BadgeOffsets.starting(for: id, automatic: nil)
+        let isIgnored = settings.ignored.contains(id)
+        let pausesPerch = settings.pauseApps.contains(id)
+        let position = settings.offsets[id] ?? BadgeOffsets.starting(for: id, automatic: nil)
         // From the latest copy, not what this row was drawn with: the button
         // may have been dragged since (see the `onReceive` below).
         func change(_ edit: (inout BadgePosition) -> Void) {
-            var changed = offsets[id] ?? position
+            var changed = settings.offsets[id] ?? position
             edit(&changed)
-            offsets[id] = changed
+            viewState.settings.offsets[id] = changed
             BadgeOffsets.set(changed, for: id)
         }
         // Each through the initialiser, which keeps it in range.
@@ -60,7 +65,7 @@ struct BadgeOffsetSettings: View {
             get: { position.anchor },
             set: { value in change { $0 = BadgePosition(anchor: value, distance: $0.distance, top: $0.top) } })
         let placement = Binding<ButtonPlacement>(
-            get: { BadgeOffsets.placement(for: id, offsets: offsets, sides: sides, everyApp: everyAppSide) },
+            get: { BadgeOffsets.placement(for: id, offsets: settings.offsets, sides: settings.sides, everyApp: everyAppSide) },
             set: { BadgeOffsets.apply($0, for: id); reload() })
         let top = Binding<Double>(
             get: { position.top ?? BadgeOffsets.topRange.lowerBound },
@@ -115,7 +120,7 @@ struct BadgeOffsetSettings: View {
                             .gridCellColumns(2)
                             .accessibilityLabel("Put the \(app.name) button")
                         }
-                        if offsets[id] != nil {
+                        if settings.offsets[id] != nil {
                             GridRow {
                                 Text("Button position")
                                 Self.number(distance, fraction: position.anchor == .across,
@@ -143,7 +148,7 @@ struct BadgeOffsetSettings: View {
                         }
                     }
                     Toggle(isOn: Binding(
-                        get: { onlyWhenPinned.contains(id) },
+                        get: { settings.onlyWhenPinned.contains(id) },
                         set: { BadgeOffsets.setOnlyWhenPinned($0, for: id); reload() }
                     )) {
                         Text("Show the button only when window is perched")
@@ -170,12 +175,12 @@ struct BadgeOffsetSettings: View {
     }
 
     private func reload() {
-        offsets = BadgeOffsets.all()
-        onlyWhenPinned = BadgeOffsets.onlyWhenPinned()
-        ignored = BadgeOffsets.ignored()
-        pauseApps = BadgeOffsets.pauseApps()
-        sides = BadgeOffsets.sides()
-        listed = BadgeOffsets.configuredApps()
+        let updated = BadgeOffsets.settingsSnapshot()
+        let membershipChanged = updated.configuredApps != settings.configuredApps
+        viewState.settings = updated
+        if membershipChanged {
+            viewState.orderedApps = Self.byName(updated.configuredApps)
+        }
     }
 
     private var addMenu: some View {
@@ -183,7 +188,7 @@ struct BadgeOffsetSettings: View {
             let candidates = NSWorkspace.shared.runningApplications.filter {
                 $0.activationPolicy == .regular
                     && $0.processIdentifier != ProcessInfo.processInfo.processIdentifier
-                    && $0.bundleIdentifier.map { !listed.contains($0) } == true
+                    && $0.bundleIdentifier.map { !settings.configuredApps.contains($0) } == true
             }
             .sorted { ($0.localizedName ?? "").localizedStandardCompare($1.localizedName ?? "") == .orderedAscending }
             if candidates.isEmpty {
@@ -192,7 +197,7 @@ struct BadgeOffsetSettings: View {
             ForEach(candidates, id: \.processIdentifier) { running in
                 Button {
                     guard let id = running.bundleIdentifier else { return }
-                    if offsets[id] == nil { BadgeOffsets.setStartingPosition(for: id) }
+                    if settings.offsets[id] == nil { BadgeOffsets.setStartingPosition(for: id) }
                     reload()
                 } label: {
                     Label {

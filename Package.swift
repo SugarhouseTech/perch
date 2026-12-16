@@ -47,6 +47,7 @@ let package = Package(
             name: "Perch",
             dependencies: directTargetDependencies,
             path: "Sources",
+            exclude: ["AGENTS.md", "CLAUDE.md"],
             // An app runs on the main thread unless it says otherwise. The
             // pure logic (see AGENTS.md) is marked `nonisolated`, so tests
             // and background queues can call it directly.

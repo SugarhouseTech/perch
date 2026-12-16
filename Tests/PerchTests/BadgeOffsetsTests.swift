@@ -154,14 +154,26 @@ private func across(_ percent: Double, top: Double? = nil) -> BadgePosition {
 
     @Test func everyAppWithASettingIsListedUntilRemoved() {
         withDefaults { defaults in
-            let before = BadgeOffsets.configuredApps(in: defaults)
+            let before = BadgeOffsets.settingsSnapshot(in: defaults).configuredApps
             BadgeOffsets.setIgnored(true, for: "a", in: defaults)
             BadgeOffsets.setPauseApp(true, for: "b", in: defaults)
             BadgeOffsets.setSide(.right, for: "c", in: defaults)
             BadgeOffsets.set(right(50), for: "d", in: defaults)
-            #expect(BadgeOffsets.configuredApps(in: defaults) == before.union(["a", "b", "c", "d"]))
+            #expect(BadgeOffsets.settingsSnapshot(in: defaults).configuredApps == before.union(["a", "b", "c", "d"]))
             for id in ["a", "b", "c", "d"] { BadgeOffsets.remove(id, in: defaults) }
-            #expect(BadgeOffsets.configuredApps(in: defaults) == before)
+            #expect(BadgeOffsets.settingsSnapshot(in: defaults).configuredApps == before)
+        }
+    }
+
+    @Test func onlyWhenPinnedAloneKeepsAnAppInTheRulesList() {
+        withDefaults { defaults in
+            BadgeOffsets.setOnlyWhenPinned(true, for: "a", in: defaults)
+            let snapshot = BadgeOffsets.settingsSnapshot(in: defaults)
+            #expect(snapshot.onlyWhenPinned == ["a"])
+            #expect(snapshot.configuredApps.contains("a"))
+
+            BadgeOffsets.remove("a", in: defaults)
+            #expect(!BadgeOffsets.settingsSnapshot(in: defaults).configuredApps.contains("a"))
         }
     }
 

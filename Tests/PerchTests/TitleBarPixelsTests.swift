@@ -103,6 +103,20 @@ private struct DrawnBar {
         #expect(!busy[100] && !busy[300])
     }
 
+    @Test func checkingOneButtonAgreesWithSearchingTheWholeBar() {
+        let pixels = DrawnBar(width: 220, blocks: [
+            CGRect(x: 88, y: 4, width: 1, height: 13),
+            CGRect(x: 170, y: 32, width: 50, height: 16)
+        ]).pixels
+        for top: CGFloat in [0, 5.5, 17, 32] {
+            let busy = pixels.busyColumns(top: top, side: side)
+            for x in stride(from: CGFloat(-24), through: 224, by: 0.5) {
+                let expected = TitleBarSlotFinder.covers(busy, at: x, side: side)
+                #expect(pixels.coversEdge(at: x, top: top, side: side) == expected)
+            }
+        }
+    }
+
     @Test func aShortBufferReadsAsNothing() {
         #expect(TitleBarPixels(width: 600, height: 56, rgba: [1, 2, 3]).trafficLights == nil)
     }

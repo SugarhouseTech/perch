@@ -705,8 +705,7 @@ final class TitleBarSlotFinder {
             // or a shorter title can free space without displacing this button.
             if let previous, lights == nil || !lineMoved(from: line, to: top), previous.right >= TitleBarSlot.margin,
                size.width - previous.right - badge >= leftClear, previous.top + badge <= size.height,
-               !covers(pixels.busyColumns(top: previous.top, side: badge),
-                       at: size.width - previous.right - badge, side: badge) {
+               !pixels.coversEdge(at: size.width - previous.right - badge, top: previous.top, side: badge) {
                 return Entry(size: size, right: previous.right, top: top, besideTop: previous.top, leftClear: leftClear,
                              sure: true, topFound: lights != nil, tries: 1, retained: true, at: now)
             }
@@ -763,6 +762,7 @@ final class TitleBarSlotFinder {
         }
         Task { @MainActor in
             let pixels = await TitleBarLook.capture(windowID: key.id, pid: key.pid, size: size)
+            guard !once.done else { return }
             let found = pixels.map {
                 (entry: Self.lookedEntry($0, size: size, prefer: prefer, badge: badge, probing: probing,
                                          previous: previous, line: line, looks: looks,
@@ -857,9 +857,8 @@ final class TitleBarSlotFinder {
     /// (`TitleBarPixels.margin`), so a button only touching that margin,
     /// flush beside a control, does not count.
     nonisolated static func covers(_ busy: [Bool], at x: CGFloat, side: CGFloat) -> Bool {
-        let low = max(0, Int(x.rounded()) + TitleBarPixels.margin)
-        let high = min(busy.count, Int((x + side).rounded()) - TitleBarPixels.margin)
-        return low < high && busy[low..<high].contains(true)
+        let inside = TitleBarPixels.interior(at: x, side: side, width: busy.count)
+        return !inside.isEmpty && busy[inside].contains(true)
     }
 
     /// Whether Accessibility's spot covers something the look saw; nil
