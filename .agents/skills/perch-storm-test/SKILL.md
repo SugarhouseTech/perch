@@ -7,11 +7,21 @@ Perch runs all day; it must never cause runaway work in itself (timers, AX calls
 other apps (waking a lazy accessibility tree again and again). Re-reading after a resize is fine;
 doing it every second is not. This is measurement only: change nothing while it runs.
 
+Preserve the user's keyboard focus. Start with the
+resize and retry model tests and passive observation of normal use. Report
+those separately from a live storm. Use an isolated desktop for the live
+test when available. On a shared desktop, arrange a brief focus handoff
+with the user before starting the storm app. Without one, defer the live
+portion. Never reactivate a test window after the user switches away.
+
 1. Install the build under test (`perch-try-build`) and turn on the debug log:
    `defaults write tech.sugarhouse.Perch debugLogging -bool true`. Log: `~/Library/Logs/Perch/perch.log`.
 2. Make a throwaway storm app outside the repo (a few lines of AppKit run with `swift`): one window
    that resizes itself at 60 Hz, then hangs its main thread for 3 s, then repeats.
-3. Focus it, perch it, and record for a minute: `ps -o %cpu= -p <perch pid>` every few seconds,
+3. Focus it once and verify the exact target before perching it. If focus
+   changes before perching, stop and clean up without sending a shortcut.
+   Once perched, return focus to the previous app if the test app still
+   has focus. Record for a minute: `ps -o %cpu= -p <perch pid>` every few seconds,
    and the count of `titlebar slot` lines in the log over the same window.
 4. Pass: Perch's CPU settles near idle between bursts, log lines stay bounded (no per-frame
    re-measuring, retries stop at their limit), and the hang does not stall Perch's main thread.

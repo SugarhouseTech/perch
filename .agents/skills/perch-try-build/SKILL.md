@@ -13,7 +13,8 @@ behaviour is tried there, never from `.build/`.
    other variant while trying one: both want the same shortcut.
 3. Quit the running copy by its exact PID (`pgrep -lf /Applications/Perch.app`, then `kill <pid>`),
    never by name, and confirm it is gone.
-4. `open /Applications/Perch.app` (or `Perch-MAS.app`).
+4. Launch in the background with `open -g /Applications/Perch.app` (or
+   `Perch-MAS.app`). Verify without activating other apps or switching Spaces.
 5. Prove it: `pgrep -lf /Applications/Perch.app` shows a new PID started after the build, and
    `codesign -dv /Applications/Perch.app 2>&1` shows the Developer ID authority and a CDHash that
    matches the freshly built bundle in `.build/` (`codesign -dv` on that too).
