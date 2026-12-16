@@ -39,6 +39,27 @@ import Testing
         }
     }
 
+    @Test(arguments: [1, 2], [false, true])
+    func onlyTheFlyingBackgroundLetsColorThrough(scale: Int, dark: Bool) throws {
+        let original = try artwork("BadgeFlying", scale: scale)
+        let solid = BadgeArtwork.variant(of: original, perched: false, dark: dark, color: true)
+        let glass = BadgeArtwork.variant(of: original, perched: false, dark: dark, color: true,
+                                         translucentDisc: true)
+        let before = try #require(solid.representations.first as? NSBitmapImageRep)
+        let after = try #require(glass.representations.first as? NSBitmapImageRep)
+        for (x, y) in [(11, 5), (4, 11), (17, 13), (11, 17)] {
+            let fill = try #require(after.colorAt(x: x * scale, y: y * scale))
+            #expect(abs(fill.alphaComponent - 0.75) < 0.01)
+            #expect(before.colorAt(x: x * scale, y: y * scale)?.alphaComponent == 1)
+        }
+        // Wing, orange breast, white belly, rim and clear corner.
+        for (x, y) in [(8, 9), (14, 12), (12, 14), (1, 11), (0, 0)] {
+            let point = (x * scale, y * scale)
+            #expect(after.colorAt(x: point.0, y: point.1)?.alphaComponent ==
+                    before.colorAt(x: point.0, y: point.1)?.alphaComponent)
+        }
+    }
+
     private func checkArtwork(_ bird: NSImage, scale: Int, inPill: Bool) throws {
         let glyph = MenuBarGlyph(light: bird, dark: bird)
         let inset = inPill ? 6 : 0

@@ -22,28 +22,30 @@ nonisolated struct BadgeAppearance: Equatable {
     }
 }
 
-/// Both the overlay and the sample window use the same eight images.
+/// The overlay, sample window and menu bar share the same two originals.
 /// Transform each resolution once so a hover or focus change only redraws.
 enum BadgeArtwork {
     private struct Key: Hashable {
         let perched: Bool
         let dark: Bool
         let color: Bool
+        let translucentDisc: Bool
     }
     private static var cache: [Key: NSImage] = [:]
 
-    static func image(perched: Bool, dark: Bool, color: Bool) -> NSImage? {
-        let key = Key(perched: perched, dark: dark, color: color)
+    static func image(perched: Bool, dark: Bool, color: Bool, translucentDisc: Bool = false) -> NSImage? {
+        let key = Key(perched: perched, dark: dark, color: color, translucentDisc: translucentDisc)
         if let image = cache[key] { return image }
         let name = perched ? "BadgePerched" : "BadgeFlying"
         guard let original = NSImage(named: name) else { return nil }
-        let image = variant(of: original, perched: perched, dark: dark, color: color)
+        let image = variant(of: original, perched: perched, dark: dark, color: color, translucentDisc: translucentDisc)
         cache[key] = image
         return image
     }
 
-    static func variant(of original: NSImage, perched: Bool, dark: Bool, color: Bool) -> NSImage {
-        guard dark || !color else { return original }
+    static func variant(of original: NSImage, perched: Bool, dark: Bool, color: Bool,
+                        translucentDisc: Bool = false) -> NSImage {
+        guard dark || !color || translucentDisc else { return original }
         let image = NSImage(size: original.size)
         for case let source as NSBitmapImageRep in original.representations {
             guard let output = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: source.pixelsWide,
@@ -54,6 +56,17 @@ enum BadgeArtwork {
                 for x in 0..<source.pixelsWide {
                     guard let pixel = source.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
                     var r = pixel.redComponent, g = pixel.greenComponent, b = pixel.blueComponent
+                    var alpha = pixel.alphaComponent
+                    if translucentDisc {
+                        // Find the pale fill before darkening it. The robin's white belly
+                        // is the only other pale patch inside the rim, in 22-point artwork.
+                        let px = (CGFloat(x) + 0.5) * 22 / CGFloat(source.pixelsWide)
+                        let py = (CGFloat(y) + 0.5) * 22 / CGFloat(source.pixelsHigh)
+                        let belly = (10...15).contains(px) && (12.5...16).contains(py)
+                        if !belly && hypot(px - 11, py - 11) < 9.25 && min(r, g, b) > 0.85 {
+                            alpha *= 0.75
+                        }
+                    }
                     if dark {
                         // The pale flying disc becomes blue-grey. Keep the warm breast
                         // and the sunset ring distinct from the cooler background.
@@ -70,7 +83,7 @@ enum BadgeArtwork {
                         g = gray
                         b = gray
                     }
-                    output.setColor(NSColor(deviceRed: r, green: g, blue: b, alpha: pixel.alphaComponent),
+                    output.setColor(NSColor(deviceRed: r, green: g, blue: b, alpha: alpha),
                                     atX: x, y: y)
                 }
             }

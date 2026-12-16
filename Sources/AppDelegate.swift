@@ -131,6 +131,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NotificationCenter.default.observeOnMain(NSApplication.didChangeScreenParametersNotification) { [weak self] _ in
             self?.updateIcon()
         }
+        NSWorkspace.shared.notificationCenter.observeOnMain(
+            NSWorkspace.accessibilityDisplayOptionsDidChangeNotification
+        ) { [weak self] _ in
+            self?.updateIcon()
+        }
 
         #if PERCH_DIRECT
         // Starts Sparkle's daily check, and reads the trial and key once.
@@ -254,7 +259,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let hasPinned = !tracker.pinnedWindows.isEmpty
         let warning = SetupWindow.isMissingPermission
         iconShowsWarning = warning
-        let robin = MenuBarGlyph.robin(perched: hasPinned)
+        let robin = MenuBarGlyph.statusIcon(
+            perched: hasPinned, reduceTransparency: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        )
         let image = JorvikMenuBarPill.icon(
             drawGlyph: { @Sendable rect, _ in robin.draw(in: rect, warning: warning) },
             glyphSize: MenuBarGlyph.size(inPill: JorvikMenuBarPill.isEnabled)

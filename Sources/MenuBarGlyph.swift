@@ -13,11 +13,15 @@ nonisolated struct MenuBarGlyph: Sendable {
     let light: NSImage
     let dark: NSImage
 
-    @MainActor static func robin(perched: Bool) -> Self {
+    @MainActor static func statusIcon(perched: Bool, reduceTransparency: Bool) -> Self {
+        robin(perched: perched, translucentDisc: !perched && !reduceTransparency)
+    }
+
+    @MainActor static func robin(perched: Bool, translucentDisc: Bool = false) -> Self {
         // Keep the menu accessible even in a bare build without resources.
-        let light = BadgeArtwork.image(perched: perched, dark: false, color: true)
+        let light = BadgeArtwork.image(perched: perched, dark: false, color: true, translucentDisc: translucentDisc)
             ?? NSApplication.shared.applicationIconImage ?? NSImage(size: size(inPill: false))
-        let dark = BadgeArtwork.image(perched: perched, dark: true, color: true) ?? light
+        let dark = BadgeArtwork.image(perched: perched, dark: true, color: true, translucentDisc: translucentDisc) ?? light
         return Self(light: light, dark: dark)
     }
 

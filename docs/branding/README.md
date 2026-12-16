@@ -15,13 +15,18 @@ a window is perched.
 `MenuBarGlyph` draws the artwork at its native 22 points in the menu bar,
 20 points inside the optional gray oval and 16 points beside the Perch
 and Unperch commands. It picks the light or dark appearance at draw time.
-The menu keeps its color when title bar buttons fade or turn gray. Keep
-the images full color in AppKit. Template tinting would fill the entire disc.
+The pale disc behind the flying menu bar robin lets 25% of the background
+show through. Turning on Reduce Transparency in macOS makes the fill opaque.
+The robin, its rim and the perched sunset stay opaque in both modes. The
+menu keeps its color when title bar buttons fade or turn gray. Keep the
+images full color in AppKit. Template tinting would fill the entire disc.
 
 Run `scripts/glyph-preview.sh` for `.build/glyph-preview/glyphs.png` and
-`glyphs@2x.png`. Each row shows both poses enlarged, then the title bar
-button, menu bar icon, permission warning and menu item at actual size.
-The red warning dot goes at the top left to keep both faces visible.
+`glyphs@2x.png`. Each light and dark row shows both poses enlarged, then
+the title bar button, menu bar samples and 16-point menu item at actual
+size. The first pair on the colored patch shows Reduce Transparency off
+and the second pair shows it on. The red warning dot goes at the top left
+to keep both faces visible.
 
 ## The title bar buttons
 
