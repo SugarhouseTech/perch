@@ -66,4 +66,3 @@ print("Wrote \(out)/glyphs.png, flying.svg and perched.svg")
 EOF
 swiftc -swift-version 6 Sources/MenuBarGlyph.swift "$OUT/main.swift" -o "$OUT/render"
 "$OUT/render" "$OUT"
-[ -t 1 ] && open "$OUT/glyphs.png" || true

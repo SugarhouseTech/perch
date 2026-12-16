@@ -59,9 +59,11 @@ let package = Package(
                 .linkedFramework("ServiceManagement"),
             ]
         ),
+        // Loaded only by the test bundle, including direct swift test runs.
+        .target(name: "TestIsolation", path: "Tests/TestIsolation"),
         .testTarget(
             name: "PerchTests",
-            dependencies: ["Perch"],
+            dependencies: ["Perch", "TestIsolation"],
             path: "Tests/PerchTests",
             // The same build flags as the app, so a test knows which build it tests.
             swiftSettings: swiftSettings + directSwiftSettings + masSwiftSettings

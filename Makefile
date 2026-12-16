@@ -2,13 +2,15 @@
 #
 #   make test      unit tests
 #   make app       build .build/local/Perch.app
-#   make run       build it and open it
+#   make run       build it and launch in the background
+#   make storm-test  exercise resize and retry decisions without a GUI
+#   make storm-live  wait for the user to start a live resize test
 #   make install   build it and copy it to /Applications
 #   make clean     remove the built apps
 #
 #   make mas-test  unit tests of the Mac App Store build (PERCH_MAS=1)
 #   make mas-app   build .build/mas/Perch.app, sandboxed, to try locally
-#   make mas-run   build it and open it
+#   make mas-run   build it and launch in the background
 #   make mas-install  build it and copy it to /Applications/Perch-MAS.app
 #   make mas-pkg   build the signed installer package for App Store Connect
 #                  (see docs/app-store.md)
@@ -47,8 +49,17 @@ SIGNATURE_APP_B  ?= $(INSTALL_DIR)/$(PRODUCT_NAME)
 
 .PHONY: app install run test test-all release-check clean mas-test mas-check mas-app mas-run mas-install mas-pkg signature-check
 
+.PHONY: storm-test storm-live launch-installed mas-launch-installed
+
+storm-test:
+	swift test --jobs 4 --filter 'PreviousInsetTests|BadgeSchedule|FocusedPromptTests|LookedSlotTests'
+
+storm-live:
+	mkdir -p .build
+	swiftc -swift-version 6 -parse-as-library scripts/Storm.swift -o .build/perch-storm
+	.build/perch-storm
+
 # Unit tests: the logic, with no windows, permissions or screen capture.
-# Swift Testing runs them in parallel; the older XCTest suites run alongside.
 test:
 	swift test
 
@@ -80,11 +91,12 @@ install: app
 # registered copy of the app in the build folder confuses System Settings'
 # permission lists.
 #
-# Quit a copy already running from this bundle first; otherwise `open` just
-# brings the old process forward and the new build never starts.
+# A reopen can bring up Settings even when launched in the background.
 run: app
-	pkill -f "$(CURDIR)/$(LOCAL_APP)/Contents/MacOS/" && sleep 1 || true; \
-	open "$(LOCAL_APP)"
+	sh scripts/launch-background.sh "$(CURDIR)/$(LOCAL_APP)" --restart-local
+
+launch-installed:
+	sh scripts/launch-background.sh "$(INSTALL_DIR)/$(PRODUCT_NAME)"
 
 clean:
 	rm -rf .build/local .build/mas
@@ -177,8 +189,10 @@ mas-check:
 release-check: test-all mas-check
 
 mas-run: mas-app
-	pkill -f "$(CURDIR)/$(MAS_LOCAL_APP)/Contents/MacOS/" && sleep 1 || true; \
-	open "$(MAS_LOCAL_APP)"
+	sh scripts/launch-background.sh "$(CURDIR)/$(MAS_LOCAL_APP)" --restart-local
+
+mas-launch-installed:
+	sh scripts/launch-background.sh "$(INSTALL_DIR)/$(MAS_LOCAL_NAME).app"
 
 # Installed like the full app, and the build folder's copy unregistered, so
 # Spotlight and System Settings know only the one in /Applications.

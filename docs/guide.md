@@ -177,12 +177,20 @@ Perch.
 ```sh
 make test      # unit tests
 make app       # .build/local/Perch.app, signed ad hoc
-make run       # build and open it
+make run       # build and launch in the background
 make install   # copy it to /Applications (INSTALL_DIR to change)
 ```
 
 To update a standard source build, quit Perch, pull the latest source, run
-`make install` and reopen `/Applications/Perch.app`.
+`make install` and then `make launch-installed`.
+
+The test bundle applies a process sandbox before tests run, including
+when invoked with `swift test`. If macOS cannot block access to WindowServer
+and Launch Services, the tests stop. The app itself does not load this code.
+
+`make storm-test` exercises resize and retry decisions without a window.
+For a live check, `make storm-live` adds a **Perch Test** menu bar item for
+one minute. Click it, perch the window and start the test when ready.
 
 So permissions survive rebuilds, sign with your own Developer ID in a
 `local.mk` beside the Makefile (git ignores it):

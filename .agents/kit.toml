@@ -5,6 +5,9 @@
 
 [guard]
 rules = [
+  { match = '^(?:/usr/bin/)?open\s+(?!-g(?:\s|$))', reason = "Keep keyboard focus in the user's app. Use open -g for a fresh background launch." },
+  { match = '(?i)^(?:/usr/bin/)?(?:osascript|swift|python3?|ruby|node)\b.*(?:\bactivate\b|makeKeyAndOrderFront|orderFrontRegardless|CGEventPost|cghidEventTap|keystroke|key code|AXRaise|set frontmost)', reason = "Do not activate windows or send input during checks. Use make storm-test or the click-gated make storm-live." },
+  { match = '(?i)^(?:(?:/usr/bin/)?swift(?:c)?\s+.*\bstorm[^/ ]*\.swift\b|(?:\S*/)?storm(?:\s|$))', reason = "Use the checked-in fixture through make storm-live. Do not build or run throwaway focus drivers." },
   { match = '^tccutil\s+reset\b', reason = "That wipes the Accessibility and Screen Recording grants the installed app holds, and the maintainer has to grant them again by hand. Ask first." },
   { match = '^defaults\s+delete\s+tech\.sugarhouse\.Perch(\.sandboxed)?\s*$', reason = "That deletes every Perch setting, including per-app positions. Delete the one key you added instead." },
   { match = '^codesign\b.*\s(--sign|-s)\s+-(\s|$)', reason = "An ad hoc signature changes on every build, so macOS drops the permission grants and the app asks again in a loop. The Makefile signs with the identity in local.mk: use `make app` / `make install`." },
@@ -14,6 +17,8 @@ rules = [
 
 [pre_commit]
 forbid_text = [
+  { match = '\.\s*(activate|makeKeyAndOrderFront|makeKeyWindow|orderFrontRegardless|postToPid|postToPSN)\s*\(|\b(CGEventPost|CGEvent|AXUIElementPerformAction|osascript)\b', paths = ["Tests/*", "scripts/*"], reason = "Visual checks must not take keyboard focus or inject input." },
+  { match = '^(?!\s*#)(?:.*[;&|]\s*|\s*)(?:exec\s+)?(?:/usr/bin/)?open\s+(?!-g(?:\s|$))', paths = ["Makefile", "scripts/*.sh"], reason = "Launch in the background with open -g." },
   { match = '(?i)^\s*claude-session:|/Users/\w', allow = [".agents/kit.toml"], reason = "Public repo: no agent session links or personal home paths." },
   { match = '^\s*import XCTest\b', paths = ["Tests/*"], reason = "New tests use Swift Testing (`import Testing`, `@Suite`, `@Test`)." },
   { match = 'UserDefaults\.standard\b', paths = ["Tests/*"], reason = "Tests never touch the real defaults: use a named suite and remove it." },
@@ -22,6 +27,7 @@ forbid_text = [
   { match = '^(?!\s*//)(?!.*\bwplog\().*"[^"]*…[^"]*"', paths = ["Sources/*.swift"], reason = "An ellipsis belongs only on an item that asks for more input before it acts.", warn = true },
 ]
 run = [
+  { when = '^(\.agents/(kit\.toml|check-focus\.py)|\.codex/hooks\.json|\.claude/settings\.json|Makefile|scripts/(Storm\.swift|launch-background\.sh))$', command = 'python3 .agents/check-focus.py' },
   # Private names live in an untracked list (one regex per line) so this public repo never names them.
   { when = '.', command = 'f="$(git rev-parse --git-common-dir)/info/private-words"; [ ! -s "$f" ] || ! git diff --cached -U0 --no-color | grep "^+[^+]" | grep -inEf "$f"' },
 ]
